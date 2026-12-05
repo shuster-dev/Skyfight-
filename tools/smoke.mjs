@@ -42,10 +42,10 @@ async function run(label, viewport, mobile) {
   await snap('1-title');
   ok('the front door asks for a name', await page.isVisible('#in-name'));
   await page.fill('#in-name', 'x');
-  await page.click('#btn-go');
+  await page.$eval('#btn-go', (el) => el.click()); // (a click that does not wait on the slow test renderer)
   ok('a one-letter name is refused', (await page.textContent('#title-err')).length > 0);
   await page.fill('#in-name', label === 'phone' ? 'טייס' : 'Ace');
-  await page.click('#btn-go');
+  await page.$eval('#btn-go', (el) => el.click()); // (a click that does not wait on the slow test renderer)
   await page.waitForSelector('#screen-hangar:not(.hidden)');
   await wait(1200);
   await snap('2-hangar');
@@ -190,7 +190,7 @@ async function run(label, viewport, mobile) {
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('#btn-go:not([disabled])');
   ok('back on this device: the same pilot, the name fixed, the code shown, no login', await page.evaluate(() => document.querySelector('#in-name').readOnly && /#\d+/.test(document.querySelector('#title-code').textContent)) && (await page.textContent('#btn-go')) === 'להאנגר');
-  await page.click('#btn-go');
+  await page.$eval('#btn-go', (el) => el.click()); // (a click that does not wait on the slow test renderer)
   await page.waitForSelector('#screen-hangar:not(.hidden)');
   ok('no console errors', errors.length === 0, errors);
   await ctx.close();

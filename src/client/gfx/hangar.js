@@ -12,6 +12,7 @@ import {
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildPlane, animatePlane } from './planes.js';
+import { loadEnv, rotFor } from './env.js';
 import { buildGun, buildMissile } from './arms.js';
 
 const CYAN = 0x2fd3bd;
@@ -106,6 +107,13 @@ export class Hangar {
     const pm = new PMREMGenerator(renderer);
     scene.environment = pm.fromScene(new RoomEnvironment(), 0.03).texture;
     scene.environmentIntensity = 0.55;
+    // then the photographed dusk, its sun where this one's is: the paint and
+    // the glass catch a real evening sky
+    loadEnv(renderer, 'sunset').then((env) => {
+      scene.environment = env;
+      scene.environmentRotation.set(0, rotFor('sunset', { x: -60, z: -90 }), 0);
+      scene.environmentIntensity = 0.85;
+    }).catch(() => {});
     pm.dispose();
 
     // the sky, and the light of the evening: cool from above, the sun low and warm behind
@@ -140,7 +148,7 @@ export class Hangar {
     this.table = new Group();
     const plate = new Mesh(new CylinderGeometry(9.5, 9.8, 0.16, 64), new MeshStandardMaterial({ color: 0x3a3e44, roughness: 0.55, metalness: 0.6 }));
     plate.position.y = 0.08;
-    const led = new Mesh(new TorusGeometry(9.6, 0.06, 4, 96).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: CYAN }));
+    const led = new Mesh(new TorusGeometry(9.6, 0.06, 4, 96).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: new Color(CYAN).multiplyScalar(4) }));
     led.position.y = 0.17;
     // a stripe across the plate, so it can be seen to turn
     const stripe = new Mesh(new BoxGeometry(18.6, 0.02, 0.5), new MeshStandardMaterial({ color: 0x5a5f66, roughness: 0.6 }));
@@ -173,7 +181,7 @@ export class Hangar {
     const floorIn = new Mesh(new PlaneGeometry(50, 36).rotateX(-Math.PI / 2), new MeshStandardMaterial({ color: 0x9a9890, roughness: 0.6, emissive: 0x3a2a14, emissiveIntensity: 0.6 }));
     floorIn.position.set(0, 0.03, 0);
     hangar.add(arch, backWall, glowWall, floorIn);
-    const lampM = new MeshBasicMaterial({ color: 0xfff1d6 });
+    const lampM = new MeshBasicMaterial({ color: new Color(0xfff1d6).multiplyScalar(4.5) });
     for (let r = 0; r < 3; r++) for (let c = -2; c <= 2; c++) {
       const l = new Mesh(new BoxGeometry(2.4, 0.2, 0.6), lampM);
       l.position.set(c * 8, 13.5 - Math.abs(c) * 1.8, -12 + r * 9);
@@ -225,7 +233,7 @@ export class Hangar {
     const shaft = new Mesh(new CylinderGeometry(2.4, 3, 26, 12).translate(0, 13, 0), new MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.8 }));
     const cab = new Mesh(new CylinderGeometry(5, 4.2, 4, 8).translate(0, 28, 0), new MeshStandardMaterial({ color: 0x1f3c46, roughness: 0.1, metalness: 0.6, emissive: 0x6fe6ff, emissiveIntensity: 0.35 }));
     const roof = new Mesh(new CylinderGeometry(5.6, 5.6, 0.8, 8).translate(0, 30.4, 0), new MeshStandardMaterial({ color: 0xbcb6aa }));
-    const beacon = new Mesh(new SphereGeometry(0.5, 8, 6).translate(0, 32.4, 0), new MeshBasicMaterial({ color: 0xff3a2a }));
+    const beacon = new Mesh(new SphereGeometry(0.5, 8, 6).translate(0, 32.4, 0), new MeshBasicMaterial({ color: new Color(0xff3a2a).multiplyScalar(6) }));
     tower.add(shaft, cab, roof, beacon);
     base.add(tower);
     this.beacon = beacon;
@@ -235,7 +243,7 @@ export class Hangar {
     for (const [x, z] of [[-30, -18], [30, -24], [-62, -30]]) {
       const mast = new Mesh(new CylinderGeometry(0.25, 0.35, 22, 8).translate(0, 11, 0), new MeshStandardMaterial({ color: 0x8a8f96, metalness: 0.7, roughness: 0.4 }));
       mast.position.set(x, 0, z);
-      const head = new Mesh(new BoxGeometry(3, 1, 1), new MeshBasicMaterial({ color: 0xfff6e0 }));
+      const head = new Mesh(new BoxGeometry(3, 1, 1), new MeshBasicMaterial({ color: new Color(0xfff6e0).multiplyScalar(5) }));
       head.position.set(x, 22, z);
       const halo = new Sprite(new SpriteMaterial({ map: glow, color: 0xffe2b0, transparent: true, opacity: 0.8, blending: AdditiveBlending, depthWrite: false }));
       halo.scale.set(9, 9, 1); halo.position.set(x, 22, z + 0.6);
@@ -349,7 +357,7 @@ export class Hangar {
     // the runway's lights run off into the evening, the tower's beacon blinks
     for (const r of this.runway) r.m.material.opacity = 0.35 + 0.65 * Math.max(0, Math.sin(t * 2.6 - r.i * 0.45)) ** 4;
     this.beacon.visible = Math.sin(t * 3) > 0;
-    this.led.material.color.setHSL(0.47, 0.75, 0.45 + 0.12 * Math.sin(t * 1.5));
+    this.led.material.color.setHSL(0.47, 0.75, 0.45 + 0.12 * Math.sin(t * 1.5)).multiplyScalar(4);
     if (this.plane) {
       // set down from above onto its wheels, and standing there
       this.swapT = Math.min(1, this.swapT + dt * 1.6);

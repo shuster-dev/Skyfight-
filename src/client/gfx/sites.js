@@ -89,7 +89,7 @@ export function makeSites() {
   // lights down both edges of the runway, and a red-and-white windsock
   const R = AIRFIELD.runway, edge = [];
   for (let x = R.x0; x <= R.x1; x += 30) for (const s of [-1, 1]) edge.push([x, R.z + s * (R.w / 2 + 2)]);
-  const lights = new InstancedMesh(new SphereGeometry(0.55, 6, 4), new MeshBasicMaterial({ color: 0xfff3c4 }), edge.length);
+  const lights = new InstancedMesh(new SphereGeometry(0.55, 6, 4), new MeshBasicMaterial({ color: new Color(0xfff3c4).multiplyScalar(5) }), edge.length);
   const halos = new InstancedMesh(new SphereGeometry(1.6, 6, 4), new MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.25, blending: AdditiveBlending, depthWrite: false }), edge.length);
   edge.forEach(([x, z], i) => { o.position.set(x, groundAt(x, z) + 0.6, z); o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.updateMatrix(); lights.setMatrixAt(i, o.matrix); halos.setMatrixAt(i, o.matrix); });
   group.add(lights, halos);

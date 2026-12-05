@@ -14,6 +14,7 @@ import {
 import { makeStreets } from './streets.js';
 import { makeSites } from './sites.js';
 import { bakeInPlace } from './bake.js';
+import { loadEnv, rotFor } from './env.js';
 import { AIRFIELD, ARENA, BRIDGE, BUILDINGS, GRID, ISLANDS, PLACES, PORT, cityAt, desertAt, noise, siteAt, terrainAt, inBay } from '../../shared/arena.js';
 
 export const SKY = { top: 0x3b78c9, horizon: 0xd4e6f2, sun: 0xfff2d6, fog: 0xcfe2ef };
@@ -24,8 +25,8 @@ export const SUN_DIR = { x: -0.42, y: 0.5, z: -0.76 };
  * on everything and the windows of the city coming on.
  */
 const TIMES = {
-  day: { ...SKY, sunDir: SUN_DIR, glow: 0.12, light: 0xfff0dc, lightI: 2.6, hemiSky: 0xdcecff, hemiGround: 0x6a7a5a, hemiI: 1.0, cloud: 0xffffff, cloudShade: 0xd5dde6, eve: 0, exposure: 1.05 },
-  sunset: { top: 0x24386e, horizon: 0xf0a271, sun: 0xffc48a, fog: 0xd99f84, sunDir: { x: -0.86, y: 0.1, z: -0.5 }, glow: 0.75, light: 0xffaa6a, lightI: 2.1, hemiSky: 0xffc6a2, hemiGround: 0x4a3c44, hemiI: 0.75, cloud: 0xffd3b4, cloudShade: 0xb497a6, eve: 1, exposure: 1.0 },
+  day: { ...SKY, sunDir: SUN_DIR, glow: 0.12, light: 0xfff0dc, lightI: 2.6, hemiSky: 0xdcecff, hemiGround: 0x6a7a5a, hemiI: 1.0, cloud: 0xffffff, cloudShade: 0xd5dde6, eve: 0, exposure: 1.05, envI: 0.9 },
+  sunset: { top: 0x24386e, horizon: 0xf0a271, sun: 0xffc48a, fog: 0xd99f84, sunDir: { x: -0.86, y: 0.1, z: -0.5 }, glow: 0.75, light: 0xffaa6a, lightI: 2.1, hemiSky: 0xffc6a2, hemiGround: 0x4a3c44, hemiI: 0.75, cloud: 0xffd3b4, cloudShade: 0xb497a6, eve: 1, exposure: 1.0, envI: 0.75 },
 };
 const MOBILE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
@@ -101,14 +102,24 @@ export function makeWorld(renderer) {
     city.userData.eve.value = T.eve;
     if (renderer) {
       renderer.toneMappingExposure = T.exposure;
-      // the sky, as light: everything shiny (glass, paint, the sea) reflects it
+      // the sky, as light: everything shiny (glass, paint, the sea) reflects
+      // it — this gradient at once, then the photographed sky once it loads
       const pm = new PMREMGenerator(renderer);
-      const old = scene.environment;
-      scene.environment = pm.fromScene(skyScene, 0.02).texture;
-      old?.dispose();
+      skyEnv?.dispose();
+      skyEnv = scene.environment = pm.fromScene(skyScene, 0.02).texture;
+      scene.environmentRotation.set(0, 0, 0);
+      scene.environmentIntensity = 1;
       pm.dispose();
+      const name = time === 'sunset' ? 'sunset' : 'day';
+      loadEnv(renderer, name).then((env) => {
+        if (time !== name) return;
+        scene.environment = env;
+        scene.environmentRotation.set(0, rotFor(name, dir), 0);
+        scene.environmentIntensity = T.envI;
+      }).catch(() => {});
     }
   }
+  let skyEnv = null;
   const skyScene = new Scene(), skyLight = makeSky();
   skyScene.add(skyLight);
   setSky('day');
@@ -407,6 +418,8 @@ function makeSea(H) {
         c = mix(c, foam, clamp(surf, 0.0, 1.0) * 0.75);
         vec3 h = normalize(sunDir + v);
         c += vec3(1.0, 0.95, 0.85) * (pow(max(dot(n, h), 0.0), 280.0) * 1.6 + pow(max(dot(n, h), 0.0), 40.0) * 0.08);
+        // (the glitter stays just short of the bloom: a sea of sparkles, not a white fog)
+        c = min(c, vec3(2.0));
         float f = smoothstep(fogNear, fogFar, vFog);
         gl_FragColor = vec4(mix(c, fogColor, f), 1.0);
         #include <tonemapping_fragment>
@@ -501,7 +514,7 @@ function makeCity() {
         // roofs a little darker, the street level darker still
         diffuseColor.rgb *= mix(1.0, 0.72, step(0.5, vBN.y));
         diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(2.0, 4.5, vBW.y));`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * gLit * gWin * uEve * 0.9;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * gLit * gWin * uEve * 3.2;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.06, win);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.5, win);');
   };

@@ -16,7 +16,7 @@
 //                  thump, a rumble and debris crackling after
 //
 // All of it through one compressor, so a dogfight is loud without breaking up.
-let ctx = null, master = null, bus = null, engine = null, seeker = null, noiseBuf = null, brownBuf = null;
+let ctx = null, master = null, bus = null, engine = null, air = null, seeker = null, noiseBuf = null, brownBuf = null;
 let plane = 'jet';
 let muted = (() => { try { return localStorage.getItem('sky.mute') === '1'; } catch { return false; } })();
 
@@ -63,12 +63,36 @@ export const sound = {
     if (engine) { engine.stop(); engine = null; }
   },
 
-  /** The engine: on while flying, following the speed and the burner. */
-  engine(on, speed = 60, boost = false) {
+  /**
+   * The engine: on while flying, following the speed and the burner — and
+   * the air: a rush over the canopy that grows with speed, and a thin
+   * whistle when the airframe is pulled hard round a turn (`strain` 0..1).
+   */
+  engine(on, speed = 60, boost = false, strain = 0) {
     if (!ctx) return;
-    if (!on) { if (engine) engine.fade(); return; }
+    if (!on) { if (engine) engine.fade(); if (air) air.fade(); return; }
     if (!engine) engine = plane === 'prop' ? propEngine() : jetEngine();
     engine.set(speed, boost);
+    (air ||= wind()).set(speed, strain);
+  },
+  /** The burner lighting: a deep whump and a rising roar. */
+  burner() {
+    if (!live()) return;
+    const t = now();
+    thump(t, 95, 38, 0.4, 0.4);
+    noise(t, 0.7, 'lowpass', 180, 1500, 0.32, brownBuf);
+  },
+  /** The air brakes out: a short rough rush of air. */
+  brake() {
+    if (!live()) return;
+    noise(now(), 0.5, 'bandpass', 900, 380, 0.18, noiseBuf, 1.2);
+  },
+  /** A plane tearing past close by: a rush that falls in pitch (louder the closer). */
+  flyby(close = 1) {
+    if (!live()) return;
+    const t = now(), j = 1 + (Math.random() - 0.5) * 0.15;
+    noise(t, 0.75, 'bandpass', 2600 * j, 320 * j, 0.32 * close, noiseBuf, 1.8);
+    noise(t + 0.05, 0.6, 'lowpass', 500, 100, 0.2 * close, brownBuf);
   },
 
   /**
@@ -234,6 +258,30 @@ function bed(buf, kind, freq, q = 0.7) {
   n.connect(f); f.connect(g);
   n.start(0, Math.random() * 1.5);
   return { n, f, g };
+}
+
+// ---- the air ------------------------------------------------------------------
+
+/**
+ * The air over the canopy: a soft rush that grows and brightens with speed,
+ * and a thin whistle on top while the airframe is pulled hard round a turn.
+ */
+function wind() {
+  const out = ctx.createGain(); out.gain.value = 0; out.connect(bus);
+  const rush = bed(noiseBuf, 'bandpass', 600, 0.6);
+  const whistle = bed(noiseBuf, 'bandpass', 2400, 6);
+  rush.g.connect(out); whistle.g.connect(out);
+  return {
+    set(speed, strain) {
+      const t = now(), k = Math.min(1.6, speed / 70);
+      out.gain.setTargetAtTime(1, t, 0.3);
+      rush.g.gain.setTargetAtTime(0.012 + 0.045 * k * k, t, 0.35);
+      rush.f.frequency.setTargetAtTime(420 + k * 900, t, 0.35);
+      whistle.g.gain.setTargetAtTime(0.05 * strain * strain, t, 0.2);
+      whistle.f.frequency.setTargetAtTime(2000 + strain * 900 + k * 300, t, 0.2);
+    },
+    fade() { out.gain.setTargetAtTime(0, now(), 0.3); },
+  };
 }
 
 // ---- the engines --------------------------------------------------------------

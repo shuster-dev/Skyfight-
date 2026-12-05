@@ -18,7 +18,7 @@ await api('/api/register', { username: 'dani1', password: 'pass1' }, o.token);
 const a = await api('/api/guest', {});
 await api('/api/pilot/name', { name: 'מאיר' }, a.token);
 const adm = await api('/api/register', { username: 'meir1', password: 'pass1' }, a.token);
-const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome', args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
+const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 await page.goto(BASE, { waitUntil: 'load' });
 await page.evaluate(([k, t]) => localStorage.setItem(k, t), ['sky.token', adm.token]);
