@@ -17,5 +17,7 @@ const hash = (await import('node:crypto')).createHash('sha1').update(fs.readFile
 fs.renameSync(`${out}/main.js`, `${out}/main.${hash}.js`);
 fs.writeFileSync(`${out}/index.html`, fs.readFileSync('src/client/index.html', 'utf8').replace('./main.js', `./main.${hash}.js`));
 for (const f of ['og.jpg', 'icon.png', 'apple-touch-icon.png', 'manifest.webmanifest', 'env-day.hdr', 'env-sunset.hdr']) fs.existsSync(`src/client/${f}`) && fs.copyFileSync(`src/client/${f}`, `${out}/${f}`);
+// the real planes' models (models.js), as they are
+if (fs.existsSync('src/client/models')) fs.cpSync('src/client/models', `${out}/models`, { recursive: true });
 const kb = Math.round(fs.statSync(`${out}/main.${hash}.js`).size / 1024);
 console.log(`dist/web: main.${hash}.js ${kb} KB`);

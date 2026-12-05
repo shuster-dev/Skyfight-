@@ -15,6 +15,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bakeInPlace } from './bake.js';
+import { modelPlane } from './models.js';
 import { PAINTS, PLANES } from '../../shared/planes.js';
 import { buildMissile } from './arms.js';
 
@@ -339,6 +340,13 @@ function flame(x, y, z, r, color = 0xffa040) {
   m.position.set(x, y, z);
   m.scale.set(1, 1, 1.2);
   return m;
+}
+
+/** A jet of light straight down (for a plane that hovers): hidden until it does. */
+function liftJet(x, y, z) {
+  const j = flame(x, y, z, 0.4, 0x7fe8ff);
+  j.rotation.set(Math.PI / 2, 0, 0);
+  return j;
 }
 
 function nozzle(x, y, z, r, len = 1.4) {
@@ -1169,9 +1177,10 @@ export function buildPlane(kind, paint = 'stock', load = {}) {
   const id = PLANES[kind] ? kind : 'sparrow';
   PAINT = PAINTS[paint] ? paint : 'stock';
   LOAD = { missile: /^m[1-5]$/.test(load.missile || '') ? load.missile : 'm1', gun: GUN_LOOK[load.gun] ? load.gun : 'g1' };
-  const g = BUILD[id]();
-  // the gun carried, at every muzzle
-  g.userData.barrels = g.userData.guns.map((v) => barrel(v, LOAD.gun));
+  // a real model where there is one (models.js), else built here
+  const g = modelPlane(id, PAINT, { flame, lightFlame: liftJet }) || BUILD[id]();
+  // the gun carried, at every muzzle (a model has its own guns, or none to see)
+  g.userData.barrels = g.userData.noBarrels ? [] : g.userData.guns.map((v) => barrel(v, LOAD.gun));
   g.userData.barrels.forEach((b) => g.add(b));
   g.userData.load = { ...LOAD };
   // neon (the NEON code): whatever it wears glows, in its own colours
@@ -1222,7 +1231,7 @@ export function buildPlane(kind, paint = 'stock', load = {}) {
   // the still parts merged, look by look: what turns, burns or is fired stays its own
   if (!g.userData.neon) {
     const u = g.userData, units = [...(u.missiles || []), ...(u.barrels || [])];
-    const own = new Set([...(u.props || []), ...(u.flames || []), ...(u.lift || []), ...units]);
+    const own = new Set([...(u.props || []), ...(u.flames || []), ...(u.lift || []), ...(u.ownGear || []), ...units]);
     bakeInPlace(g, (o) => own.has(o));
     for (const m of [...units, ...(u.props || [])]) bakeInPlace(m);
   }
@@ -1256,12 +1265,14 @@ function meanColor(map) {
  * is a handful of pixels, and costs one draw instead of forty.
  */
 function farMesh(g) {
-  g.updateMatrixWorld(true);
-  const inv = new Matrix4().copy(g.matrixWorld).invert(), M = new Matrix4(), skip = new Set([...(g.userData.props || []), ...(g.userData.flames || []), ...(g.userData.lift || [])]);
+  // a model brings its own far copy, a few hundred triangles: built from that
+  const src = g.userData.farSource || g;
+  src.updateMatrixWorld(true);
+  const inv = src === g ? new Matrix4().copy(g.matrixWorld).invert() : new Matrix4(), M = new Matrix4(), skip = new Set([...(g.userData.props || []), ...(g.userData.flames || []), ...(g.userData.lift || [])]);
   const parts = [];
-  g.traverse((o) => {
+  src.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material)) return;
-    for (let a = o; a && a !== g; a = a.parent) if (skip.has(a) || !a.visible) return;
+    for (let a = o; a && a !== src; a = a.parent) if (skip.has(a) || !a.visible) return;
     const m = o.material;
     if (m.transparent || m.blending === AdditiveBlending || !m.color) return;
     const geo = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone());
