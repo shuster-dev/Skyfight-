@@ -14,6 +14,8 @@
 //   GEAR_LOW=0.025 the parts that reach the ground named "gear" (split out of bigger parts)
 //   DROP_GEAR=1    those left out (for a far copy)
 //   PALETTE_K=28   flat colours gathered into that many (k-means in sRGB)
+//   ROTOR=cx,cz,ymin,r  a helicopter's rotor split out of the body: the loose pieces above
+//                  ymin within r of the mast (file's frame), as a part named "rotor"
 //
 // The ones in src/client/models were made so (near; far as noted):
 //   STRIP_MAPS=1 GEAR_LOW=0.03 TEX=512 ... sparrow.glb 12000 0.01            far: 900, DROP_GEAR
@@ -21,7 +23,7 @@
 //   STRIP_MAPS=1 TEX=512 ... mustang.glb 12000 0.01                          far: 900 0.05 join '^(propeler|PROPELER|back_wheels)'
 //   STRIP_MAPS=1 GEAR_LOW=0.025 TEX=256 ... hornet.glb / mystere.glb 12000 0.02
 //   STRIP_MAPS=1 GEAR_LOW=0.025 TEX=512 ... viper.glb 14000 0.02 / bulldog.glb 20000 0.01
-//   STRIP_MAPS=1 TEX=384 ... alfasi.glb 14000 0.02
+//   STRIP_MAPS=1 TEX=384 ROTOR=0.27,0,0.115,1.05 ... alfasi.glb 14000 0.02
 //   STRIP_MAPS=1 REWELD=1 GEAR_LOW=0.025 TEX=384 ... skyhawk 14000, smystere 14000, ouragan 14000, shahak 16000, phantom 18000 (0.01 join)
 //   STRIP_MAPS=1 REWELD=1 GEAR_LOW=0.025 TEX=256 ... nesher.glb 16000 0.01 join
 //   STRIP_MAPS=1 REWELD=1 GEAR_LOW=0.025 PALETTE_K=28 ... sufa.glb 20000 0.01 join
@@ -102,6 +104,39 @@ if (process.env.GEAR_LOW) {
       gp.setMaterial(p.getMaterial().clone().setName('gear'));
       const gn = doc.createNode('gear').setMesh(doc.createMesh('gear').addPrimitive(gp)).setMatrix(W);
       root.listScenes()[0].addChild(gn);
+    }
+  }
+}
+// a helicopter's main rotor, glued into the body in the file: the loose
+// pieces above ymin and within r of the mast (cx, cz), in the file's frame,
+// split out into a part of their own named "rotor" (the game turns it)
+if (process.env.ROTOR) {
+  const [cx, cz, ymin, rad] = process.env.ROTOR.split(',').map(Number);
+  for (const n of [...root.listNodes()]) {
+    if (!n.getMesh() || n.getName() === 'gear') continue;
+    const W = n.getWorldMatrix();
+    for (const p of n.getMesh().listPrimitives()) {
+      const ix = p.getIndices(), pos = p.getAttribute('POSITION');
+      if (!ix || !pos) continue;
+      const I = ix.getArray(), nv = pos.getCount(), par = new Int32Array(nv).map((_, i) => i);
+      const find = (a) => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
+      // (points at one place joined first: a picture's seams split a piece)
+      const at = new Map(), v = [0, 0, 0];
+      for (let i = 0; i < nv; i++) { pos.getElement(i, v); const k = v.map((x) => x.toFixed(4)).join(); if (at.has(k)) par[find(i)] = find(at.get(k)); else at.set(k, i); }
+      for (let t = 0; t < I.length; t += 3) { const a = find(I[t]), b = find(I[t + 1]), c = find(I[t + 2]); par[b] = a; par[c] = a; }
+      // a piece is rotor if every point of it is high and near the mast
+      const out = new Set();
+      for (let i = 0; i < nv; i++) {
+        pos.getElement(i, v);
+        const w = [0, 1, 2].map((r) => W[r] * v[0] + W[4 + r] * v[1] + W[8 + r] * v[2] + W[12 + r]);
+        if (w[1] < ymin || Math.hypot(w[0] - cx, w[2] - cz) > rad) out.add(find(i));
+      }
+      const keep = [], spin = [];
+      for (let t = 0; t < I.length; t += 3) (out.has(find(I[t])) ? keep : spin).push(I[t], I[t + 1], I[t + 2]);
+      if (!spin.length) continue;
+      ix.setArray(new Uint32Array(keep));
+      const rp = p.clone().setIndices(doc.createAccessor().setType('SCALAR').setArray(new Uint32Array(spin)).setBuffer(ix.getBuffer()));
+      root.listScenes()[0].addChild(doc.createNode('rotor').setMesh(doc.createMesh('rotor').addPrimitive(rp)).setMatrix(W));
     }
   }
 }
@@ -226,4 +261,4 @@ await doc.transform(
 doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
 await io.write(dst, doc);
 const nodes = root.listNodes().filter((n) => n.getMesh()).map((n) => n.getName());
-console.log(JSON.stringify({ gearNodes: root.listNodes().filter((n) => n.getName() === 'gear').length, src: src.split('/').pop(), trianglesBefore: Math.round(before), trianglesAfter: Math.round(tris()), materials: root.listMaterials().length, textures: root.listTextures().length, meshNodes: nodes.length, names: nodes.slice(0, 40) }));
+console.log(JSON.stringify({ rotorNodes: root.listNodes().filter((n) => n.getName() === 'rotor').length, gearNodes: root.listNodes().filter((n) => n.getName() === 'gear').length, src: src.split('/').pop(), trianglesBefore: Math.round(before), trianglesAfter: Math.round(tris()), materials: root.listMaterials().length, textures: root.listTextures().length, meshNodes: nodes.length, names: nodes.slice(0, 40) }));
