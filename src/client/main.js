@@ -1338,11 +1338,10 @@ function air(dt, time) {
       // a roof sits a metre above it)
       if (me.crashed) S.room?.send('crash');
     }
-    sound.engine(true, b.speed, b.boosting, MathUtils.clamp((Math.abs(S.turn) * S.speedK - 0.35) * 1.6, 0, 1));
-    // the burner lighting, the brakes going out: each heard once, as it happens
-    if (b.boosting && !S.wasBoost) sound.burner();
+    sound.engine(true, b.speed, b.boosting);
+    // the brakes going out: heard once, as it happens
     if (b.braking && !S.wasBrake) sound.brake();
-    S.wasBoost = b.boosting; S.wasBrake = b.braking;
+    S.wasBrake = b.braking;
     chase(b, dt, input);
   } else if (me) {
     // down: first the one who did it — the camera rides beside them for a

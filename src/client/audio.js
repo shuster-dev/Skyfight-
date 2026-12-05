@@ -2,7 +2,7 @@
 // few oscillators, shaped the way the real thing is:
 //
 //   the engine     a jet: a soft low rumble and a faint turbine whine that
-//                  climbs with speed, the burner's roar only while lit; the piston fighter: a throbbing
+//                  climbs with speed, a little louder on the burner; the piston fighter: a throbbing
 //                  exhaust beat with the propeller's buzz on it
 //   the guns       each its own report — the light gun's crack, the heavy
 //                  gun's bark, a cannon's thump, the rotary cannon's tearing
@@ -16,7 +16,7 @@
 //                  thump, a rumble and debris crackling after
 //
 // All of it through one compressor, so a dogfight is loud without breaking up.
-let ctx = null, master = null, bus = null, engine = null, air = null, seeker = null, noiseBuf = null, brownBuf = null;
+let ctx = null, master = null, bus = null, engine = null, seeker = null, noiseBuf = null, brownBuf = null;
 let plane = 'jet';
 let muted = (() => { try { return localStorage.getItem('sky.mute') === '1'; } catch { return false; } })();
 
@@ -63,24 +63,12 @@ export const sound = {
     if (engine) { engine.stop(); engine = null; }
   },
 
-  /**
-   * The engine: on while flying, following the speed and the burner — and
-   * the air: a rush over the canopy that grows with speed, and a thin
-   * whistle when the airframe is pulled hard round a turn (`strain` 0..1).
-   */
-  engine(on, speed = 60, boost = false, strain = 0) {
+  /** The engine: on while flying, following the speed and the burner. */
+  engine(on, speed = 60, boost = false) {
     if (!ctx) return;
-    if (!on) { if (engine) engine.fade(); if (air) air.fade(); return; }
+    if (!on) { if (engine) engine.fade(); return; }
     if (!engine) engine = plane === 'prop' ? propEngine() : jetEngine();
     engine.set(speed, boost);
-    (air ||= wind()).set(speed, strain);
-  },
-  /** The burner lighting: a deep whump and a rising roar. */
-  burner() {
-    if (!live()) return;
-    const t = now();
-    thump(t, 95, 38, 0.4, 0.4);
-    noise(t, 0.7, 'lowpass', 180, 1500, 0.32, brownBuf);
   },
   /** The air brakes out: a short rough rush of air. */
   brake() {
@@ -260,43 +248,18 @@ function bed(buf, kind, freq, q = 0.7) {
   return { n, f, g };
 }
 
-// ---- the air ------------------------------------------------------------------
-
-/**
- * The air over the canopy: a soft rush that grows and brightens with speed,
- * and a thin whistle on top while the airframe is pulled hard round a turn.
- */
-function wind() {
-  const out = ctx.createGain(); out.gain.value = 0; out.connect(bus);
-  const rush = bed(noiseBuf, 'bandpass', 600, 0.6);
-  const whistle = bed(noiseBuf, 'bandpass', 2400, 6);
-  rush.g.connect(out); whistle.g.connect(out);
-  return {
-    set(speed, strain) {
-      const t = now(), k = Math.min(1.6, speed / 70);
-      out.gain.setTargetAtTime(1, t, 0.3);
-      rush.g.gain.setTargetAtTime(0.012 + 0.045 * k * k, t, 0.35);
-      rush.f.frequency.setTargetAtTime(420 + k * 900, t, 0.35);
-      whistle.g.gain.setTargetAtTime(0.05 * strain * strain, t, 0.2);
-      whistle.f.frequency.setTargetAtTime(2000 + strain * 900 + k * 300, t, 0.2);
-    },
-    fade() { out.gain.setTargetAtTime(0, now(), 0.3); },
-  };
-}
-
 // ---- the engines --------------------------------------------------------------
 
 /**
  * A jet: a low, soft rumble under you and the turbine's faint whine — a
- * bed, not a noise: no hiss. The burner adds a roar only while it is lit.
+ * bed, not a noise: no hiss. On the burner the rumble is a little louder (no roar).
  */
 function jetEngine() {
   const out = ctx.createGain(); out.gain.value = 0; out.connect(bus);
   const rumble = bed(brownBuf, 'lowpass', 140);
-  const roar = bed(brownBuf, 'lowpass', 500, 0.5);
   const whine = ctx.createOscillator(), wg = ctx.createGain();
   whine.type = 'sine'; wg.gain.value = 0.006; whine.connect(wg);
-  for (const x of [rumble.g, roar.g, wg]) x.connect(out);
+  for (const x of [rumble.g, wg]) x.connect(out);
   whine.start();
   return {
     set(speed, boost) {
@@ -304,11 +267,10 @@ function jetEngine() {
       out.gain.setTargetAtTime(0.16, t, 0.3);
       rumble.g.gain.setTargetAtTime(boost ? 0.5 : 0.32, t, 0.3);
       rumble.f.frequency.setTargetAtTime(110 + k * 40, t, 0.3);
-      roar.g.gain.setTargetAtTime(boost ? 0.35 : 0, t, 0.25);
       whine.frequency.setTargetAtTime(1100 + k * 700, t, 0.5);
     },
     fade() { out.gain.setTargetAtTime(0, now(), 0.25); },
-    stop() { out.gain.setTargetAtTime(0, now(), 0.05); const s = [rumble.n, roar.n, whine]; setTimeout(() => s.forEach((x) => x.stop()), 300); },
+    stop() { out.gain.setTargetAtTime(0, now(), 0.05); const s = [rumble.n, whine]; setTimeout(() => s.forEach((x) => x.stop()), 300); },
   };
 }
 
@@ -338,7 +300,7 @@ function propEngine() {
       growl.frequency.setTargetAtTime(48 + k * 26 + (boost ? 14 : 0), t, 0.3);
       beat.frequency.setTargetAtTime(22 + k * 12 + (boost ? 6 : 0), t, 0.3);
       gf.frequency.setTargetAtTime(boost ? 900 : 420 + k * 120, t, 0.2);
-      rush.g.gain.setTargetAtTime(0.04 + (boost ? 0.12 : 0), t, 0.3);
+      rush.g.gain.setTargetAtTime(0.04, t, 0.3); // (no extra rush on the burner)
       buzz.frequency.setTargetAtTime(95 + k * 40, t, 0.3);
     },
     fade() { out.gain.setTargetAtTime(0, now(), 0.25); },

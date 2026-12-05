@@ -43,7 +43,7 @@ export class Post {
     this.pass = new RenderPass(null, null);
     // only what burns blooms — engines, tracers, fire, lamps (pushed well past
     // white): a sunlit wing under a strong light is bright, but not that bright
-    this.bloom = new UnrealBloomPass(new Vector2(size.x / 2, size.y / 2), 0.7, 0.5, 2.4);
+    this.bloom = new UnrealBloomPass(new Vector2(size.x / 2, size.y / 2), 0.32, 0.3, 2.4);
     this.ao = null;
     this.out = new OutputPass();
     this.composer.addPass(this.pass);
