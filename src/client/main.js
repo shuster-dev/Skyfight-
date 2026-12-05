@@ -4,6 +4,7 @@ import { Net } from './net.js';
 import { Controls } from './controls.js';
 import { sound } from './audio.js';
 import { makeRenderer, makeWorld, inCloud, makePads } from './gfx/scene.js';
+import { Post } from './gfx/post.js';
 import { buildPlane, buildBomber, animatePlane, lodPlane } from './gfx/planes.js';
 import { Fx } from './gfx/fx.js';
 import { Hangar } from './gfx/hangar.js';
@@ -39,6 +40,8 @@ const controls = new Controls();
 // the hover switch: a word on the screen when it flips
 controls.onHover = (on) => S.mode === 'air' && toast(on ? 'ריחוף — טורבו למעלה, בלימה למטה' : 'טיסה', 'lvl', 'hover');
 const renderer = makeRenderer($('#game'));
+// the picture after it is drawn: bloom, shade in the corners, the film's curve
+const post = new Post(renderer, { mobile: typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches });
 const world = makeWorld(renderer);
 const { scene, camera } = world;
 const pads = makePads(scene, HEALS, HEAL);
@@ -52,7 +55,7 @@ const S = {
   others: new Map(),
   roster: new Map(),
   missiles: [],
-  sendT: 0, hudT: 0, shake: 0, hitFlash: 0, warnUntil: 0, deadAt: 0, killer: null,
+  sendT: 0, hudT: 0, shake: 0, speedK: 0, turn: 0, hitFlash: 0, warnUntil: 0, deadAt: 0, killer: null,
   preview: [], previewKind: '',
 };
 window.__sky = S; // the browser tests look in here
@@ -1243,7 +1246,7 @@ function frame(t) {
   // the hangar is a scene of its own
   if (S.mode === 'hangar') {
     hangar.tick(dt);
-    renderer.render(hangar.scene, hangar.camera);
+    post.render(hangar.scene, hangar.camera, 1.4);
     return;
   }
   if (S.mode === 'air') air(dt, time), watchFrames(t);
@@ -1252,7 +1255,7 @@ function frame(t) {
   fx.tick(dt, camera);
   world.tick(time, dt);
   pads.tick(dt, time);
-  renderer.render(scene, camera);
+  post.render(scene, camera, 4);
 }
 
 function air(dt, time) {
@@ -1287,6 +1290,11 @@ function air(dt, time) {
     animatePlane(o.mesh, dt, { boost: o.boost, speed: c.speed, time, hover: o.hover });
     if (o.alive && o.firing) guns(o, o.mesh, PLANES[o.kind].rate, dt, false);
     if (o.alive && o.hp < 35) smoke(o, dt);
+    // one tearing past close: heard going by (each at most every few seconds)
+    if (o.alive && S.me?.alive && S.me.mesh) {
+      const by = o.mesh.position.distanceTo(S.me.mesh.position), at = performance.now();
+      if (by < 45 && !(at - (o.byAt || 0) < 4000)) o.byAt = at, sound.flyby(1 - by / 60);
+    }
     // the shield after a respawn: a blink
     if (o.shield) o.mesh.visible = o.alive && Math.floor(time * 8) % 2 === 0;
   }
@@ -1330,7 +1338,11 @@ function air(dt, time) {
       // a roof sits a metre above it)
       if (me.crashed) S.room?.send('crash');
     }
-    sound.engine(true, b.speed, b.boosting);
+    sound.engine(true, b.speed, b.boosting, MathUtils.clamp((Math.abs(S.turn) * S.speedK - 0.35) * 1.6, 0, 1));
+    // the burner lighting, the brakes going out: each heard once, as it happens
+    if (b.boosting && !S.wasBoost) sound.burner();
+    if (b.braking && !S.wasBrake) sound.brake();
+    S.wasBoost = b.boosting; S.wasBrake = b.braking;
     chase(b, dt, input);
   } else if (me) {
     // down: first the one who did it — the camera rides beside them for a
@@ -1376,12 +1388,31 @@ function chase(b, dt, input) {
     QL.setFromAxisAngle(side, look.pitch); back.applyQuaternion(QL);
   }
   const narrow = camera.aspect < 1 ? 1.75 : 1;
-  const dist = (19 + (b.boosting ? 4 : 0)) * narrow, h = 5.6 * narrow;
+  // how fast, from cruising (0) to the burner's top (1): the camera hangs
+  // back farther and the view widens with it, so speed is felt, not read
+  const top = S.me?.stats?.boost || 140, cruise = (S.me?.stats?.speed || 90) * 0.6;
+  S.speedK += (MathUtils.clamp((b.speed - cruise) / (top - cruise), 0, 1) - S.speedK) * Math.min(1, dt * 3);
+  // the turn: how fast the nose swings, signed (right is +), smoothed
+  if (S.lastFwd) {
+    const a = S.lastFwd.angleTo(fwd) / Math.max(dt, 1e-3), sgn = Math.sign(tmpV.crossVectors(S.lastFwd, fwd).dot(S.camUp)) || 0;
+    S.turn += (MathUtils.clamp(-sgn * a, -2.5, 2.5) - S.turn) * Math.min(1, dt * 4);
+  }
+  (S.lastFwd ||= new Vector3()).copy(fwd);
+  const dist = (18 + S.speedK * 5 + (b.boosting ? 2 : 0)) * narrow, h = 5.6 * narrow;
   camPos.copy(back).multiplyScalar(dist).addScaledVector(S.camUp, h).add(tmpV.set(b.x, b.y, b.z));
+  // in a turn the camera swings out to the outside of it, so the plane is
+  // seen banking across the picture rather than glued to the middle
+  const side = V2.crossVectors(fwd, S.camUp).normalize();
+  camPos.addScaledVector(side, -S.turn * 2.2 * (1 - lk) * narrow);
   const g = groundAt(camPos.x, camPos.z) + 3;
   if (camPos.y < g) camPos.y = g;
   camera.position.lerp(camPos, Math.min(1, dt * 7));
   camLook.set(b.x, b.y, b.z).addScaledVector(fwd, 40 * (1 - lk)).addScaledVector(S.camUp, 2.5 - lk);
+  // and looks a little into the turn, toward where the plane is going
+  camLook.addScaledVector(side, S.turn * 6 * (1 - lk));
+  // a hard turn at speed trembles (the airframe under load)
+  const load = Math.abs(S.turn) * S.speedK;
+  if (load > 0.6 && !CALM) S.shake = Math.max(S.shake, Math.min(0.32, (load - 0.6) * 0.5));
   if (S.shake > 0) {
     // the shake goes as the square of the jolt: a graze barely moves it, a
     // missile throws it — and it wanders smoothly rather than jittering
@@ -1397,7 +1428,9 @@ function chase(b, dt, input) {
   // the burner widens the view, the brake draws it in a little
   // (a kill kicks it wide for a moment)
   S.fovKick = (S.fovKick || 0) * Math.exp(-dt / 0.2);
-  const fov = (b.boosting ? 72 : b.braking ? 58 : 62) + (CALM ? 0 : S.fovKick);
+  const fov = 59 + S.speedK * 11 + (b.boosting ? 3 : 0) - (b.braking ? 4 : 0) + (CALM ? 0 : S.fovKick);
+  // the rush of air past, on the burner: lines streaming by the camera
+  fx.streaks(camera, CALM ? 0 : (b.boosting ? 0.4 + S.speedK * 0.6 : Math.max(0, S.speedK - 0.75) * 1.5), dt);
   if (Math.abs(camera.fov - fov) > 0.1) { camera.fov += (fov - camera.fov) * Math.min(1, dt * (S.fovKick > 0.5 ? 12 : 4)); camera.updateProjectionMatrix(); }
 }
 
@@ -2074,6 +2107,7 @@ function setLevel(level) {
   Q.level = level;
   renderer.setPixelRatio(Math.min(QUALITY[level], devicePixelRatio || 1));
   world.setQuality(level);
+  post.setQuality(level);
   resize();
 }
 function pickQuality(v) {
@@ -2114,6 +2148,7 @@ function resize() {
   const w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight;
   if (!w || !h) return;
   renderer.setSize(w, h, false);
+  post.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   hangar.resize(w / h);

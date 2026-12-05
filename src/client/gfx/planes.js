@@ -335,7 +335,7 @@ function flame(x, y, z, r, color = 0xffa040) {
   const geo = new ConeGeometry(r, 1, 12, 1, true);
   geo.rotateX(Math.PI / 2);
   geo.translate(0, 0, 0.5);
-  const m = new Mesh(geo, new MeshBasicMaterial({ color, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false }));
+  const m = new Mesh(geo, new MeshBasicMaterial({ color: new Color(color).multiplyScalar(4.5), transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false }));
   m.position.set(x, y, z);
   m.scale.set(1, 1, 1.2);
   return m;

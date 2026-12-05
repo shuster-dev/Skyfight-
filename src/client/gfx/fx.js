@@ -16,7 +16,7 @@ export class Fx {
     // tracers: long thin bright streaks — thin, so a sky of guns is not a
     // sky of orange blocks
     // solid orange, not additive: an additive streak vanishes against a bright sky
-    this.tr = new InstancedMesh(new BoxGeometry(0.17, 0.17, 7), new MeshBasicMaterial({ color: 0xffa21a, fog: false }), 600);
+    this.tr = new InstancedMesh(new BoxGeometry(0.17, 0.17, 7), new MeshBasicMaterial({ color: new Color(0xffa21a).multiplyScalar(6), fog: false }), 600);
     this.tr.instanceMatrix.setUsage(DynamicDrawUsage);
     this.tr.frustumCulled = false;
     this.tracers = [];
@@ -71,7 +71,9 @@ export class Fx {
       fragmentShader: `varying vec3 vC; varying float vF;
         void main() {
           vec3 c = mix(vC, vec3(1.0, 0.93, 0.7), pow(vF, 3.0) * 0.85);
-          gl_FragColor = vec4(c, pow(vF, 1.2) * 0.95);
+          // brighter than white at the heart, so it blooms
+          gl_FragColor = vec4(c * 4.0, pow(vF, 1.2) * 0.95);
+          #include <colorspace_fragment>
         }`,
     }), 260);
     this.fb.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -83,9 +85,47 @@ export class Fx {
     this.db.instanceMatrix.setUsage(DynamicDrawUsage);
     this.db.frustumCulled = false;
     this.bits = [];
-    scene.add(this.tr, this.sm, this.fb, this.db);
+    // speed lines: thin streaks of air rushing past the camera on the burner
+    this.sl = new InstancedMesh(new BoxGeometry(0.03, 0.03, 5.5), new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, fog: false }), 48);
+    this.sl.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.sl.frustumCulled = false;
+    this.sl.count = 0;
+    this.lines = Array.from({ length: 48 }, () => ({ a: Math.random() * Math.PI * 2, r: 0, z: 0, v: 0 }));
+    this.lines.forEach((l) => this.resetLine(l, true));
+    this.slK = 0;
+    scene.add(this.tr, this.sm, this.fb, this.db, this.sl);
     this.missiles = new Map();
     this.hot = [];
+  }
+
+  resetLine(l, anywhere = false) {
+    // round the edge of the picture, not across the middle where the fight is
+    l.a = Math.random() * Math.PI * 2; l.r = 4 + Math.random() * 4.5;
+    l.z = anywhere ? -Math.random() * 60 : -45 - Math.random() * 20;
+    l.v = 90 + Math.random() * 60;
+  }
+
+  /**
+   * The speed lines, `k` 0..1 (0 is none): placed in the camera's own frame
+   * and streaming back past it, faded in and out with k.
+   */
+  streaks(camera, k, dt) {
+    this.slK += (k - this.slK) * Math.min(1, dt * 4);
+    if (this.slK < 0.02) { this.sl.count = 0; return; }
+    this.sl.material.opacity = 0.13 * this.slK;
+    const n = Math.round(16 + 32 * this.slK);
+    for (let i = 0; i < n; i++) {
+      const l = this.lines[i];
+      l.z += l.v * dt * (0.6 + this.slK);
+      if (l.z > 6) this.resetLine(l);
+      O.position.set(Math.cos(l.a) * l.r * camera.aspect, Math.sin(l.a) * l.r, l.z).applyMatrix4(camera.matrixWorld);
+      O.quaternion.copy(camera.quaternion);
+      O.scale.set(1, 1, 0.6 + this.slK);
+      O.updateMatrix();
+      this.sl.setMatrixAt(i, O.matrix);
+    }
+    this.sl.count = n;
+    this.sl.instanceMatrix.needsUpdate = true;
   }
 
   /** A round from a muzzle, along a direction, at a speed (m/s). */
@@ -295,8 +335,8 @@ function missileMesh() {
   const band = new Mesh(new CylinderGeometry(0.335, 0.335, 0.25, 10).rotateX(Math.PI / 2), new MeshStandardMaterial({ color: 0xd8b13a }));
   band.position.z = -1.2;
   // the motor's flame: a hot cone out of the tail, and a glow round it
-  const flame = new Mesh(new ConeGeometry(0.3, 2.4, 8).rotateX(-Math.PI / 2).translate(0, 0, 3.0), new MeshBasicMaterial({ color: 0xffc46b, transparent: true, opacity: 0.95, blending: AdditiveBlending, depthWrite: false }));
-  const glow = new Mesh(new SphereGeometry(0.5, 10, 8), new MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false, fog: false }));
+  const flame = new Mesh(new ConeGeometry(0.3, 2.4, 8).rotateX(-Math.PI / 2).translate(0, 0, 3.0), new MeshBasicMaterial({ color: new Color(0xffc46b).multiplyScalar(5), transparent: true, opacity: 0.95, blending: AdditiveBlending, depthWrite: false }));
+  const glow = new Mesh(new SphereGeometry(0.5, 10, 8), new MeshBasicMaterial({ color: new Color(0xff9a3c).multiplyScalar(6), transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false, fog: false }));
   glow.position.z = 2.0;
   g.add(body, nose, band, flame, glow);
   g.userData.flame = flame; g.userData.glow = glow;
