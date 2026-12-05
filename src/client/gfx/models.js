@@ -57,8 +57,9 @@ export const MODELS = {
   ouragan: { file: 'ouragan', len: 9.6, gear: GEAR, guns: [[-0.08, -0.2, -0.75], [0.08, -0.2, -0.75]], flames: JET(-0.15, 0.4) },
   smystere: { file: 'smystere', len: 13.0, gear: GEAR, guns: [[-0.08, -0.2, -0.6], [0.08, -0.2, -0.6]], flames: JET(-0.1, 0.42) },
   skyhawk: { file: 'skyhawk', len: 10.4, gear: GEAR, guns: [[-0.12, -0.15, -0.35], [0.12, -0.15, -0.35]], flames: JET(-0.1, 0.38) },
-  // the Apache: its wheels stay down (a helicopter's are fixed), its rotor turns about the upright
-  alfasi: { file: 'alfasi', len: 13.3, nose: [1, 0], gear: /^$/, rotor: /^Object_8$/, guns: [[-0.25, -0.3, -0.3], [0.25, -0.3, -0.3]], flames: [] },
+  // the Apache: its wheels stay down (a helicopter's are fixed); its rotor (split out of the body
+  // by tools/prep-model.mjs, ROTOR) turns about the upright
+  alfasi: { file: 'alfasi', len: 13.3, nose: [1, 0], gear: /^$/, rotor: /^rotor(_\d+)?$/, guns: [[-0.25, -0.3, -0.3], [0.25, -0.3, -0.3]], flames: [] },
 };
 
 /** Who made what, as the licence asks: shown in the settings. */
