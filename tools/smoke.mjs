@@ -188,7 +188,8 @@ async function run(label, viewport, mobile) {
   ok('back in the hangar', true);
   // come back another day: the same pilot, the name fixed, straight in
   await page.reload({ waitUntil: 'load' });
-  await page.waitForSelector('#btn-go:not([disabled])');
+  // (building the world takes ~30 s under the test's software renderer)
+  await page.waitForSelector('#btn-go:not([disabled])', { timeout: 60000 });
   ok('back on this device: the same pilot, the name fixed, the code shown, no login', await page.evaluate(() => document.querySelector('#in-name').readOnly && /#\d+/.test(document.querySelector('#title-code').textContent)) && (await page.textContent('#btn-go')) === 'להאנגר');
   await page.$eval('#btn-go', (el) => el.click()); // (a click that does not wait on the slow test renderer)
   await page.waitForSelector('#screen-hangar:not(.hidden)');
