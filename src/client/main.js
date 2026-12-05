@@ -8,7 +8,7 @@ import { Post } from './gfx/post.js';
 import { buildPlane, buildBomber, animatePlane, lodPlane } from './gfx/planes.js';
 import { Fx } from './gfx/fx.js';
 import { Hangar } from './gfx/hangar.js';
-import { loadModels, CREDITS } from './gfx/models.js';
+import { onModel, want, CREDITS } from './gfx/models.js';
 import { Voice } from './voice.js';
 import { ARMS, GUNS, GUN_ORDER, MISSILES, MISSILE_ORDER, PAINTS, PAINT_ORDER, PLANES, PLANE_ORDER, GIFT_PLANES, UPGRADES, UPGRADE_ORDER, TIER_MAX, nextTier, statsOf, tiersOf, levelProgress, planeOpen, planeOwned, cleanCallsign, displayName, rudeName } from '../shared/planes.js';
 import { ARENA, BRIDGE, HEAL, HEALS, groundAt, underBridge } from '../shared/arena.js';
@@ -68,7 +68,24 @@ S.hangarShows = () => hangar.armKey;
 S.hangar = hangar;
 S.renderHangar = () => renderHangar();
 // the real planes' models, loading from the start; one on the table when it lands is swapped for it
-S.models = loadModels((kind) => { if (hangar.kind === kind) hangar.forget(), renderHangar(); });
+// a real plane's model, fetched when first wanted, swapped in wherever its
+// plane is already built: on the hangar's table, in the sky, my own
+S.wantModel = want;
+onModel((kind) => {
+  if (hangar.kind === kind) hangar.forget(), renderHangar();
+  const swap = (old, mesh) => {
+    mesh.position.copy(old.position); mesh.quaternion.copy(old.quaternion); mesh.scale.copy(old.scale); mesh.visible = old.visible;
+    scene.remove(old); scene.add(mesh);
+    return mesh;
+  };
+  for (const o of S.others.values()) {
+    const r = S.roster.get(o.key);
+    if (o.kind === kind && r) o.mesh = swap(o.mesh, buildPlane(r.plane, r.paint, { gun: r.gun, missile: r.missile, neon: r.neon }));
+  }
+  if (S.me?.mesh && S.pilot?.plane === kind) {
+    S.me.mesh = swap(S.me.mesh, buildPlane(kind, S.pilot.paint, { gun: S.me.stats.gun, missile: S.me.stats.missile, neon: !!S.pilot.neonOf?.[kind] }));
+  }
+});
 // how many weapons stand on the pad (for the tests: none, out of the market)
 S.hangarArms = () => hangar.scene.children.filter((c) => c.children[0]?.userData?.model).length;
 S.note = (t, c) => toast(t, c);

@@ -7,6 +7,7 @@
 // is found on it or placed by the numbers below. A far copy, a few hundred
 // triangles in flat colours, is what is drawn of it a few hundred metres off.
 // Until its file arrives (or if it never does) a plane is built as before.
+// A file is fetched only when its plane is first wanted (want()).
 import { Box3, BufferAttribute, Color, Group, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -20,7 +21,8 @@ import { PAINTS } from '../../shared/planes.js';
  */
 export const MODELS = {
   b2: {
-    file: 'b2', len: 15, gear: /^(gear|door)/,
+    // (the file's grey is lighter than the real thing: darkened, so it reads as stealth black)
+    file: 'b2', len: 15, gear: /^(gear|door)/, shade: 0.5,
     guns: [[-0.06, -0.1, -0.7], [0.06, -0.1, -0.7]],
     // the four exhausts on top of the wing, ahead of the trailing edge
     flames: [[-0.2, 0.3, 0.3, 0.16], [0.2, 0.3, 0.3, 0.16]], flameColor: 0x8fe0ff, flameFlat: true,
@@ -32,7 +34,8 @@ export const MODELS = {
     flames: [],
   },
   sufa: {
-    file: 'sufa', len: 14.5, gear: /^gear(_\d+)?$/,
+    // (matte: its flat colours on smooth-shaded panels catch the hangar's spotlight wide)
+    file: 'sufa', len: 14.5, gear: /^gear(_\d+)?$/, rough: 0.85, shade: 0.85,
     guns: [[-0.06, 0.1, -0.55], [0.06, 0.1, -0.55]],
     flames: [[0, 0.02, 0.98, 0.4]], flameColor: 0xffa040,
   },
@@ -52,7 +55,7 @@ const ready = new Map(); // kind -> { near, far, box }
  * by their node): unpacked to plain floats once, so the parts can be merged
  * and moved like any other.
  */
-function unpack(root) {
+function unpack(root, shade = 1, rough = 0) {
   root.traverse((o) => {
     if (!o.isMesh) return;
     // (files often come fully metal and glossy from their own maps: under the
@@ -64,6 +67,8 @@ function unpack(root) {
       m.metalness = Math.min(m.metalness, 0.25); m.roughness = Math.max(0.5, Math.min(m.roughness, 0.7));
       m.envMapIntensity = 0.8; m.needsUpdate = true;
     }
+    if (shade !== 1 && m.color) m.color.multiplyScalar(shade);
+    if (rough && m.isMeshStandardMaterial) m.roughness = rough;
     const g = o.geometry;
     for (const [k, a] of Object.entries(g.attributes)) {
       if (a.array instanceof Float32Array && !a.normalized) continue;
@@ -88,11 +93,23 @@ function place(scene, box, len) {
   return root;
 }
 
-/** Load every model (and its far copy). Resolves when all are in; `onEach(kind)` as each lands. */
-export function loadModels(onEach = () => {}) {
+/**
+ * Each model is fetched only when it is wanted — its plane on the hangar's
+ * table, or flying in the sky — so nobody downloads a plane they never
+ * meet. `onLand(kind)` is told as each arrives, so what is already built
+ * of that plane can be swapped for it.
+ */
+const pending = new Map();
+let onLand = () => {};
+export function onModel(fn) { onLand = fn; }
+export function want(kind) {
+  const M = MODELS[kind];
+  if (!M) return Promise.resolve(false);
+  if (ready.has(kind)) return Promise.resolve(true);
+  if (pending.has(kind)) return pending.get(kind);
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const get = (f) => loader.loadAsync(`./models/${f}.glb`).then((g) => (unpack(g.scene), g.scene));
-  return Promise.all(Object.entries(MODELS).map(async ([kind, M]) => {
+  const get = (f) => loader.loadAsync(`./models/${f}.glb`).then((g) => (unpack(g.scene, M.shade, M.rough), g.scene));
+  const p = (async () => {
     try {
       const [near, far] = await Promise.all([get(M.file), get(`${M.file}-far`)]);
       // its size without the gear down (that hangs below in the file)
@@ -100,9 +117,12 @@ export function loadModels(onEach = () => {}) {
       const box = new Box3();
       near.traverse((o) => { if (o.isMesh && !M.gear.test(o.name)) box.expandByObject(o); });
       ready.set(kind, { near: place(near, box, M.len), far: place(far, box, M.len) });
-      onEach(kind);
-    } catch { /* no model: the plane built in code flies instead */ }
-  }));
+      onLand(kind);
+      return true;
+    } catch { return false; /* no model: the plane built in code flies instead */ }
+  })();
+  pending.set(kind, p);
+  return p;
 }
 export const hasModel = (kind) => ready.has(kind);
 
@@ -133,7 +153,8 @@ function tint(root, kind, paint) {
  */
 export function modelPlane(kind, paint, { flame, lightFlame }) {
   const R = ready.get(kind), M = MODELS[kind];
-  if (!R) return null;
+  // not here yet: built in code this time, and fetched (it swaps in when it lands)
+  if (!R) { if (M) want(kind); return null; }
   const g = R.near.clone(true), far = R.far.clone(true);
   if (paint && paint !== 'stock') tint(g, kind, paint), tint(far, kind, paint);
   // the plane's own measure, for the numbers above

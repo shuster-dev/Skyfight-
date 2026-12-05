@@ -9,19 +9,21 @@
 //   npm i --no-save @gltf-transform/core@4 @gltf-transform/extensions@4 @gltf-transform/functions@4 meshoptimizer sharp
 //   node tools/prep-model.mjs in.glb out.glb <maxTriangles> [error] [join] [dropRegex] [far]
 // Env: GEAR_LOW=0.025 names the parts reaching the ground "gear" (split from
-// a bigger part if they are loose pieces in it); PALETTE=0.015 merges flat
-// colours that are nearly the same.
+// a bigger part if they are loose pieces in it); PALETTE_K=28 gathers flat
+// colours into that many (k-means in sRGB, hues kept); PALETTE=0.015 rounds
+// them instead; REWELD=1 drops normals so a sharp-edged model can fold,
+// then makes smooth ones.
 //
 // The ones in src/client/models were made so:
 //   node tools/prep-model.mjs b2.glb b2.glb 24000
 //   node tools/prep-model.mjs b2.glb b2-far.glb 1200 0.05 join '^(gear|door)' far
 //   node tools/prep-model.mjs mustang.glb mustang.glb 12000
 //   node tools/prep-model.mjs mustang.glb mustang-far.glb 900 0.05 join '^(propeler|PROPELER|back_wheels)' far
-//   GEAR_LOW=0.025 PALETTE=0.015 node tools/prep-model.mjs sufa.glb sufa.glb 26000 0.03 join
+//   REWELD=1 GEAR_LOW=0.025 PALETTE_K=28 node tools/prep-model.mjs sufa.glb sufa.glb 26000 0.01 join
 //   node tools/prep-model.mjs sufa.glb sufa-far.glb 2500 0.12 join '^(Material2_21|Material3_20|Material3_21)$' far
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
-import { dedup, prune, weld, simplify, textureCompress, reorder, quantize, flatten, join, getBounds } from '@gltf-transform/functions';
+import { dedup, prune, weld, simplify, textureCompress, reorder, quantize, flatten, join, getBounds, normals } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 
@@ -93,6 +95,33 @@ if (process.env.GEAR_LOW) {
     }
   }
 }
+// many flat colours: gathered into a few (k-means, in the eye's sRGB, so a
+// hue stays itself), one finish, so the parts can merge into a few meshes
+if (process.env.PALETTE_K) {
+  const K = Number(process.env.PALETTE_K);
+  const enc = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055), dec = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const mats = root.listMaterials().filter((m) => m.getName() !== 'gear' && !m.getBaseColorTexture());
+  const pts = mats.map((m) => m.getBaseColorFactor().slice(0, 3).map(enc));
+  // seeds spread over the colours (farthest-first), then a few rounds
+  const C = [pts[0]];
+  const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+  while (C.length < Math.min(K, pts.length)) C.push(pts.reduce((best, p) => (Math.min(...C.map((c) => d2(p, c))) > Math.min(...C.map((c) => d2(best, c))) ? p : best)));
+  let lab = [];
+  for (let it = 0; it < 12; it++) {
+    lab = pts.map((p) => C.reduce((bi, c, i) => (d2(p, c) < d2(p, C[bi]) ? i : bi), 0));
+    C.forEach((c, i) => { const g = pts.filter((_, j) => lab[j] === i); if (g.length) C[i] = [0, 1, 2].map((k) => g.reduce((a, p) => a + p[k], 0) / g.length); });
+  }
+  mats.forEach((m, j) => {
+    for (const e of m.listExtensions()) m.setExtension(e.extensionName, null);
+    const a = m.getBaseColorFactor()[3];
+    m.setBaseColorFactor([...C[lab[j]].map(dec), a]).setRoughnessFactor(0.6).setMetallicFactor(0).setName('');
+  });
+  await doc.transform(dedup({ propertyTypes: ['Material'] }));
+  for (const m of root.listMeshes()) for (const p of m.listPrimitives()) {
+    const mt = p.getMaterial();
+    if (mt && !mt.getBaseColorTexture() && !mt.getNormalTexture()) for (const s of p.listSemantics()) if (/^(TEXCOORD|TANGENT)/.test(s)) p.setAttribute(s, null);
+  }
+}
 // many flat colours that are nearly the same: one colour each, one finish,
 // so the parts can merge into a few meshes
 if (process.env.PALETTE) {
@@ -119,7 +148,16 @@ if (joinArg === 'join') {
   for (const n of root.listNodes()) if (n.getName() !== 'gear') n.setName('');
   await doc.transform(flatten(), join({ keepNamed: true }), weld());
 }
+// a model drawn with every edge sharp has each triangle's corners apart (a
+// normal each), and nothing can be folded: the normals out, the corners
+// welded by place, folded, and smooth normals made again
+const REWELD = !!process.env.REWELD;
+if (REWELD && ratio < 1) {
+  for (const m of root.listMeshes()) for (const p of m.listPrimitives()) if (!p.getMaterial()?.getNormalTexture()) p.setAttribute('NORMAL', null);
+  await doc.transform(weld());
+}
 if (ratio < 1) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: Math.min(1, Number(budget) / tris()), error: Number(errArg), lockBorder: false }));
+if (REWELD) await doc.transform(normals({ overwrite: false }));
 // still over budget (a model of many small loose pieces will not fold up):
 // for the far copy, the coarse way — points that are near become one
 if (farArg === 'far' && tris() > Number(budget)) {
