@@ -295,7 +295,7 @@ function openSettings() {
   show('#sheet-settings');
 }
 // who made the real planes' models (their licence asks for it)
-$('#set-credits').innerHTML = `<b>מודלים תלת־ממדיים</b>${CREDITS.map((c) => `<div>${esc(c.plane)}: <a href="${c.url}" target="_blank" rel="noopener">${esc(c.title)}</a> מאת ${esc(c.author)} · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · הוקטן לטלפון</div>`).join('')}<div>תמונות השמיים: Poly Haven (CC0)</div>`;
+$('#set-credits').innerHTML = `<b>מודלים תלת־ממדיים</b>${CREDITS.map((c) => `<div>${esc(c.plane)}: <a href="${c.url}" target="_blank" rel="noopener">${esc(c.title)}</a> מאת ${esc(c.author)} · ${c.license === 'CC0' ? 'CC0' : '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>'} · הוקטן לטלפון</div>`).join('')}<div>תמונות השמיים: Poly Haven (CC0)</div>`;
 $('#btn-settings').addEventListener('click', openSettings);
 $('#btn-settings2').addEventListener('click', openSettings);
 $('#btn-settings-close').addEventListener('click', () => show('#sheet-settings', false));

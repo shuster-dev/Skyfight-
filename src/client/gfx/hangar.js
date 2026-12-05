@@ -120,22 +120,23 @@ export class Hangar {
     loadEnv(renderer, 'sunset').then((env) => {
       scene.environment = env;
       scene.environmentRotation.set(0, rotFor('sunset', { x: -60, z: -90 }), 0);
-      scene.environmentIntensity = 0.85;
+      scene.environmentIntensity = 0.5;
     }).catch(() => {});
     pm.dispose();
 
     // the sky, and the light of the evening: cool from above, the sun low and warm behind
     const sky = new Mesh(new SphereGeometry(600, 32, 24), new MeshBasicMaterial({ map: skyTexture(), side: BackSide, fog: false, depthWrite: false }));
     scene.add(sky);
-    scene.add(new HemisphereLight(0x9fb4e8, 0x3a3330, 0.9));
+    scene.add(new HemisphereLight(0x9fb4e8, 0x3a3330, 0.6));
     const sun = new DirectionalLight(0xffb27a, 1.4);
     sun.position.set(-60, 18, -90);
     scene.add(sun);
-    const key = new SpotLight(0xfff4e6, 1400, 80, 0.5, 0.55, 1.5);
+    // (soft: a strong key burned the planes white, the real ones' painted detail lost)
+    const key = new SpotLight(0xfff4e6, 500, 80, 0.5, 0.55, 1.5);
     key.position.set(10, 26, 16);
     key.target.position.set(0, 0, 0);
     scene.add(key, key.target);
-    const fill = new PointLight(0x9fc8ff, 160, 40, 1.6); fill.position.set(-12, 6, 10);
+    const fill = new PointLight(0x9fc8ff, 80, 40, 1.6); fill.position.set(-12, 6, 10);
     scene.add(fill);
 
     // the apron, and what is painted on it

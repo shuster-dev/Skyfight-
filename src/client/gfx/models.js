@@ -14,11 +14,16 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { PAINTS } from '../../shared/planes.js';
 
 /**
- * Per plane: its file (and `-far` copy), its length in metres, the parts
- * that are landing gear (and doors) or the propeller, by name; and where
- * its muzzles and burners are, as fractions of the plane — x of the half
- * span (+ right), y of the half height (+ up), z of the half length (+ tail).
+ * Per plane: its file (and `-far` copy), its length in metres, which way
+ * its nose points in the file (`nose`, x and z; +z if not said), the parts
+ * that are landing gear (and doors), the propeller, or a helicopter's rotor
+ * (which turns about the upright), by name; and where its muzzles and
+ * burners are, as fractions of the plane — x of the half span (+ right),
+ * y of the half height (+ up), z of the half length (+ tail).
+ * (`gear` "gear" parts were found by tools/prep-model.mjs: what reaches the ground.)
  */
+const GEAR = /^gear(_\d+)?$/;
+const JET = (y = -0.2, r = 0.42) => [[0, y, 0.98, r]];
 export const MODELS = {
   b2: {
     // (the file's grey is lighter than the real thing: darkened, so it reads as stealth black)
@@ -39,6 +44,21 @@ export const MODELS = {
     guns: [[-0.06, 0.1, -0.55], [0.06, 0.1, -0.55]],
     flames: [[0, 0.02, 0.98, 0.4]], flameColor: 0xffa040,
   },
+  sparrow: { file: 'sparrow', len: 9.6, gear: GEAR, guns: [[-0.4, -0.2, -0.3], [0.4, -0.2, -0.3]], flames: [] },
+  gull: { file: 'gull', len: 10.2, gear: /^$/, prop: /^Prop_Blade/, guns: [[-0.45, -0.2, -0.35], [0.45, -0.2, -0.35]], flames: [] },
+  // the F-86 lies at a slant in its file
+  hornet: { file: 'hornet', len: 10.7, nose: [-0.73, 0.68], gear: GEAR, guns: [[-0.08, -0.1, -0.75], [0.08, -0.1, -0.75]], flames: JET(-0.25, 0.4) },
+  mystere: { file: 'mystere', len: 11.4, nose: [-1, 0], gear: GEAR, guns: [[-0.08, -0.2, -0.6], [0.08, -0.2, -0.6]], flames: JET(-0.15, 0.42) },
+  shahak: { file: 'shahak', len: 13.8, gear: GEAR, guns: [[-0.1, -0.2, -0.45], [0.1, -0.2, -0.45]], flames: JET(-0.25, 0.42) },
+  nesher: { file: 'nesher', len: 14.6, nose: [-1, 0], gear: GEAR, guns: [[-0.1, -0.2, -0.45], [0.1, -0.2, -0.45]], flames: JET(-0.15, 0.42) },
+  viper: { file: 'viper', len: 13.8, gear: GEAR, guns: [[-0.1, -0.2, -0.45], [0.1, -0.2, -0.45]], flames: JET(-0.25, 0.42) },
+  phantom: { file: 'phantom', len: 13.6, gear: GEAR, guns: [[-0.1, 0, -0.5], [0.1, 0, -0.5]], flames: JET(-0.1, 0.48) },
+  bulldog: { file: 'bulldog', len: 14.3, nose: [1, 0], gear: GEAR, guns: [[-0.12, 0, -0.5], [0.12, 0, -0.5]], flames: [[-0.09, -0.2, 0.98, 0.4], [0.09, -0.2, 0.98, 0.4]] },
+  ouragan: { file: 'ouragan', len: 9.6, gear: GEAR, guns: [[-0.08, -0.2, -0.75], [0.08, -0.2, -0.75]], flames: JET(-0.15, 0.4) },
+  smystere: { file: 'smystere', len: 13.0, gear: GEAR, guns: [[-0.08, -0.2, -0.6], [0.08, -0.2, -0.6]], flames: JET(-0.1, 0.42) },
+  skyhawk: { file: 'skyhawk', len: 10.4, gear: GEAR, guns: [[-0.12, -0.15, -0.35], [0.12, -0.15, -0.35]], flames: JET(-0.1, 0.38) },
+  // the Apache: its wheels stay down (a helicopter's are fixed), its rotor turns about the upright
+  alfasi: { file: 'alfasi', len: 13.3, nose: [1, 0], gear: /^$/, rotor: /^Object_8$/, guns: [[-0.25, -0.3, -0.3], [0.25, -0.3, -0.3]], flames: [] },
 };
 
 /** Who made what, as the licence asks: shown in the settings. */
@@ -46,6 +66,19 @@ export const CREDITS = [
   { plane: 'B-2', title: 'Northrop B-2 Spirit', author: 'Rhine_Lab_Muelsyse', url: 'https://sketchfab.com/3d-models/northrop-b-2-spirit-cb78a3b80e134f3db0ee83275c9f66c5' },
   { plane: 'מוסטנג', title: 'P-51 Mustang', author: 'UlissesVinicios', url: 'https://sketchfab.com/3d-models/p-51-mustang-36f0f3e71d2a4c18b479db1ae8f9e7a7' },
   { plane: 'סופה', title: 'Israeli F-16C Barak I', author: '42manako', url: 'https://sketchfab.com/3d-models/israeli-f-16c-barak-i-902ba68829a048ed8149fac6da72d14c' },
+  { plane: 'סער', title: 'Spitfire Mk IXe', author: 'martinsifrar', url: 'https://sketchfab.com/3d-models/spitfire-mk-ixe-4bfb316cfc65457e9bc97346b3ccf591' },
+  { plane: 'שחף', title: 'F4U-1A Corsair', author: 'PBC33', url: 'https://sketchfab.com/3d-models/f4u-1a-corsair-db935aad8a314805b973b5f8591261ef' },
+  { plane: 'ברק', title: 'F86', author: 'manilov.ap', url: 'https://sketchfab.com/3d-models/f86-e1cd8975123a47599423e4da19a8910b' },
+  { plane: 'מיסטר', title: 'Dassault MD-454 Mystere IV', author: 'helijah', url: 'https://sketchfab.com/3d-models/dassault-md-454-mystere-iv-20bfa124df9c4cee84c16e6efa2ddb82' },
+  { plane: 'שחק', title: 'Dassault Mirage IIIE — 538 / 3-QH', author: 'mgg8', url: 'https://sketchfab.com/3d-models/dassault-mirage-iiie-538-3-qh-f3f1df902ae94101983774a288a7eaa1', license: 'CC0' },
+  { plane: 'נשר', title: 'Dassault Mirage 5', author: 'helijah', url: 'https://sketchfab.com/3d-models/dassault-mirage-5-f0773e28da464309957c942543564305' },
+  { plane: 'כפיר', title: 'Israeli Kfir C.10', author: '42manako', url: 'https://sketchfab.com/3d-models/israeli-kfir-c10-8ee09811858c47aba9b91882f62cc38e' },
+  { plane: 'רעם', title: 'F-15 Model', author: 'AConnorB', url: 'https://sketchfab.com/3d-models/f-15-model-f945dc1fc12e4fd9a3c88a9676ff60a0' },
+  { plane: 'אדיר', title: 'Lockheed Martin F35 Lightning II', author: 'andertan', url: 'https://sketchfab.com/3d-models/lockheed-martin-f35-lightning-ii-db911de503c74285a8d506951df786d6' },
+  { plane: 'אורגן', title: "Isn'treal M.D.450B Ouragan (War Thunder)", author: 'KojfDiscord', url: 'https://sketchfab.com/3d-models/isntreal-md450b-ouragan-war-thunder-d5a642a7b853440d886b967fa5c42739' },
+  { plane: 'סופר מיסטר', title: 'Super Mystere B2 (War Thunder)', author: 'KojfDiscord', url: 'https://sketchfab.com/3d-models/super-mystere-b2-war-thunder-dcfa8794c37e451dbe4894721374d0c4' },
+  { plane: 'עיט', title: 'A-4E Skyhawk of IDF with Mk.84 bomb', author: 'Jeyhun1985', url: 'https://sketchfab.com/3d-models/a-4e-skyhawk-of-idf-with-mk84-bomb-9d339514e55349e5820111eb14c1af8b' },
+  { plane: 'אלפסי', title: 'Boeing AH-64D Apache Combat Helicopter', author: 'Muhamad Mirza Arrafi', url: 'https://sketchfab.com/3d-models/boeing-ah-64d-apache-combat-helicopter-c3b58008c46b45048fdd7dd283a3c8c8' },
 ];
 
 const ready = new Map(); // kind -> { near, far, box }
@@ -79,13 +112,27 @@ function unpack(root, shade = 1, rough = 0) {
   });
 }
 
-/** Centred, nose toward -z, scaled to length: the box (in the file's units) to place by. */
-function place(scene, box, len) {
-  const c = box.getCenter(new Vector3()), k = len / (box.max.z - box.min.z);
+/**
+ * Turned nose toward -z, centred, scaled to length. Measured once on the
+ * near copy (`fit`, without its gear) and the same placing used for the far.
+ */
+function fit(scene, M) {
+  const [nx, nz] = M.nose || [0, 1];
+  const turn = Math.PI - Math.atan2(nx, nz);
+  const probe = new Group();
+  probe.rotation.y = turn;
+  probe.add(scene);
+  probe.updateMatrixWorld(true);
+  const box = new Box3();
+  scene.traverse((o) => { if (o.isMesh && !M.gear.test(o.name)) box.expandByObject(o); });
+  probe.remove(scene);
+  return { turn, k: M.len / (box.max.z - box.min.z), c: box.getCenter(new Vector3()) };
+}
+function place(scene, { turn, k, c }) {
   const mid = new Group();
-  mid.rotation.y = Math.PI; // the files face +z
+  mid.rotation.y = turn;
   mid.scale.setScalar(k);
-  scene.position.sub(c);
+  mid.position.copy(c).multiplyScalar(-k);
   mid.add(scene);
   const root = new Group();
   root.add(mid);
@@ -113,10 +160,8 @@ export function want(kind) {
     try {
       const [near, far] = await Promise.all([get(M.file), get(`${M.file}-far`)]);
       // its size without the gear down (that hangs below in the file)
-      near.updateMatrixWorld(true);
-      const box = new Box3();
-      near.traverse((o) => { if (o.isMesh && !M.gear.test(o.name)) box.expandByObject(o); });
-      ready.set(kind, { near: place(near, box, M.len), far: place(far, box, M.len) });
+      const f = fit(near, M);
+      ready.set(kind, { near: place(near, f), far: place(far, f) });
       onLand(kind);
       return true;
     } catch { return false; /* no model: the plane built in code flies instead */ }
@@ -159,11 +204,12 @@ export function modelPlane(kind, paint, { flame, lightFlame }) {
   if (paint && paint !== 'stock') tint(g, kind, paint), tint(far, kind, paint);
   // the plane's own measure, for the numbers above
   g.updateMatrixWorld(true);
-  const gear = [], props = [], box = new Box3();
+  const gear = [], props = [], rotor = [], box = new Box3();
   g.traverse((o) => {
     if (!o.isMesh) return;
     if (M.gear.test(o.name)) gear.push(o);
     else if (M.prop?.test(o.name)) props.push(o);
+    else if (M.rotor?.test(o.name)) rotor.push(o);
     else box.expandByObject(o);
   });
   const half = box.getSize(new Vector3()).multiplyScalar(0.5), mid = box.getCenter(new Vector3());
@@ -180,6 +226,18 @@ export function modelPlane(kind, paint, { flame, lightFlame }) {
     g.add(hub);
     hub.updateMatrixWorld(true);
     for (const p of props) hub.attach(p);
+    turn.push(hub);
+  }
+  // a rotor: on a hub whose own axis stands upright, so it turns flat
+  if (rotor.length) {
+    const rb = new Box3();
+    for (const p of rotor) rb.expandByObject(p);
+    const hub = new Group();
+    hub.position.copy(rb.getCenter(new Vector3()));
+    hub.rotation.x = -Math.PI / 2;
+    g.add(hub);
+    hub.updateMatrixWorld(true);
+    for (const p of rotor) hub.attach(p);
     turn.push(hub);
   }
   // the burners, and for a plane that hovers, the jets that hold it up
@@ -200,7 +258,7 @@ export function modelPlane(kind, paint, { flame, lightFlame }) {
   const tipZ = [-Infinity, -Infinity];
   const V = new Vector3();
   g.traverse((o) => {
-    if (!o.isMesh || gear.includes(o) || props.includes(o)) return;
+    if (!o.isMesh || gear.includes(o) || props.includes(o) || rotor.includes(o)) return;
     const pos = o.geometry.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       V.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
@@ -211,7 +269,7 @@ export function modelPlane(kind, paint, { flame, lightFlame }) {
   tips[0].z = Number.isFinite(tipZ[0]) ? tipZ[0] - 0.2 : 0; tips[1].z = Number.isFinite(tipZ[1]) ? tipZ[1] - 0.2 : 0;
   g.userData = {
     props: turn, flames, lift, guns: (M.guns || []).map(at), tips, missiles: [], len: M.len,
-    ownGear: gear, farSource: far, noBarrels: true, model: kind,
+    ownGear: gear, farSource: far, noBarrels: true, realModel: kind,
   };
   return g;
 }

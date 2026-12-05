@@ -1,29 +1,35 @@
 // A plane model from Sketchfab (or anywhere), made ready for a phone: wire
 // lines and spare UV sets out, duplicates merged, the mesh simplified to a
-// triangle budget, textures down to 512 px WebP, the geometry
-// meshopt-compressed (models.js unpacks it). With `far`: a far copy, no
-// pictures (each surface its picture's average colour), a few hundred
-// triangles, coarsely if it must.
+// triangle budget, textures down to WebP, the geometry meshopt-compressed
+// (models.js unpacks it). With `far`: a far copy, no pictures (each surface
+// its picture's average colour), a few hundred triangles, coarsely if it must.
 //
 // Its tools are not the game's, so they are installed only to run this:
 //   npm i --no-save @gltf-transform/core@4 @gltf-transform/extensions@4 @gltf-transform/functions@4 meshoptimizer sharp
 //   node tools/prep-model.mjs in.glb out.glb <maxTriangles> [error] [join] [dropRegex] [far]
-// Env: GEAR_LOW=0.025 names the parts reaching the ground "gear" (split from
-// a bigger part if they are loose pieces in it); PALETTE_K=28 gathers flat
-// colours into that many (k-means in sRGB, hues kept); PALETTE=0.015 rounds
-// them instead; REWELD=1 drops normals so a sharp-edged model can fold,
-// then makes smooth ones.
+// Env:
+//   STRIP_MAPS=1   the colour picture only (bump, shade, gloss maps out)
+//   TEX=384        texture size (default 512)
+//   REWELD=1       a sharp-edged model: normals out, welded, folded, smooth normals made again
+//   GEAR_LOW=0.025 the parts that reach the ground named "gear" (split out of bigger parts)
+//   DROP_GEAR=1    those left out (for a far copy)
+//   PALETTE_K=28   flat colours gathered into that many (k-means in sRGB)
 //
-// The ones in src/client/models were made so:
-//   node tools/prep-model.mjs b2.glb b2.glb 24000
-//   node tools/prep-model.mjs b2.glb b2-far.glb 1200 0.05 join '^(gear|door)' far
-//   node tools/prep-model.mjs mustang.glb mustang.glb 12000
-//   node tools/prep-model.mjs mustang.glb mustang-far.glb 900 0.05 join '^(propeler|PROPELER|back_wheels)' far
-//   REWELD=1 GEAR_LOW=0.025 PALETTE_K=28 node tools/prep-model.mjs sufa.glb sufa.glb 26000 0.01 join
-//   node tools/prep-model.mjs sufa.glb sufa-far.glb 2500 0.12 join '^(Material2_21|Material3_20|Material3_21)$' far
+// The ones in src/client/models were made so (near; far as noted):
+//   STRIP_MAPS=1 GEAR_LOW=0.03 TEX=512 ... sparrow.glb 12000 0.01            far: 900, DROP_GEAR
+//   STRIP_MAPS=1 TEX=512 ... gull.glb 8000 0.01                              far: 800
+//   STRIP_MAPS=1 TEX=512 ... mustang.glb 12000 0.01                          far: 900 0.05 join '^(propeler|PROPELER|back_wheels)'
+//   STRIP_MAPS=1 GEAR_LOW=0.025 TEX=256 ... hornet.glb / mystere.glb 12000 0.02
+//   STRIP_MAPS=1 GEAR_LOW=0.025 TEX=512 ... viper.glb 14000 0.02 / bulldog.glb 20000 0.01
+//   STRIP_MAPS=1 TEX=384 ... alfasi.glb 14000 0.02
+//   STRIP_MAPS=1 REWELD=1 GEAR_LOW=0.025 TEX=384 ... skyhawk 14000, smystere 14000, ouragan 14000, shahak 16000, phantom 18000 (0.01 join)
+//   STRIP_MAPS=1 REWELD=1 GEAR_LOW=0.025 TEX=256 ... nesher.glb 16000 0.01 join
+//   STRIP_MAPS=1 REWELD=1 GEAR_LOW=0.025 PALETTE_K=28 ... sufa.glb 20000 0.01 join
+//   ... b2.glb 24000;  far: b2.glb 1200 0.05 join '^(gear|door)' far
+//   far for the rest: <name>.glb 1500 0.08 join '' far, with GEAR_LOW=0.025 DROP_GEAR=1 where they have gear
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
-import { dedup, prune, weld, simplify, textureCompress, reorder, quantize, flatten, join, getBounds, normals } from '@gltf-transform/functions';
+import { dedup, prune, weld, simplify, textureCompress, reorder, quantize, flatten, join, getBounds, normals, metalRough } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 
@@ -33,6 +39,9 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 const doc = await io.read(src);
 const root = doc.getRoot();
 
+// an old-style material (specular-glossiness, which three.js no longer
+// reads: the plane comes out white) turned into the usual kind first
+if (root.listExtensionsUsed().some((e) => e.extensionName === 'KHR_materials_pbrSpecularGlossiness')) await doc.transform(metalRough());
 const tris = () => root.listMeshes().reduce((n, m) => n + m.listPrimitives().reduce((k, p) => k + (p.getMode() === 4 ? (p.getIndices()?.getCount() ?? p.getAttribute('POSITION').getCount()) / 3 : 0), 0), 0);
 // lines and points are a modelling program's wireframe, not the plane
 for (const m of root.listMeshes()) for (const p of m.listPrimitives()) {
@@ -49,7 +58,8 @@ if (farArg === 'far') {
       const st = await sharp(Buffer.from(t.getImage())).stats();
       const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
       const f = m.getBaseColorFactor();
-      m.setBaseColorFactor([f[0] * lin(st.channels[0].mean), f[1] * lin(st.channels[1].mean), f[2] * lin(st.channels[2].mean), f[3]]);
+      const ch = (i) => lin(st.channels[Math.min(i, st.channels.length - 1)].mean); // (a grey picture has one channel)
+      m.setBaseColorFactor([f[0] * ch(0), f[1] * ch(1), f[2] * ch(2), f[3]]);
     }
     for (const k of ['setBaseColorTexture', 'setNormalTexture', 'setOcclusionTexture', 'setMetallicRoughnessTexture', 'setEmissiveTexture']) m[k](null);
   }
@@ -97,6 +107,8 @@ if (process.env.GEAR_LOW) {
 }
 // many flat colours: gathered into a few (k-means, in the eye's sRGB, so a
 // hue stays itself), one finish, so the parts can merge into a few meshes
+// a far copy flies with its wheels up
+if (process.env.DROP_GEAR) { for (const n of root.listNodes()) if (n.getName() === 'gear') n.dispose(); await doc.transform(prune()); }
 if (process.env.PALETTE_K) {
   const K = Number(process.env.PALETTE_K);
   const enc = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055), dec = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -139,7 +151,26 @@ if (process.env.PALETTE) {
     if (mt && !mt.getBaseColorTexture() && !mt.getNormalTexture()) for (const s of p.listSemantics()) if (/^(TEXCOORD|TANGENT)/.test(s)) p.setAttribute(s, null);
   }
 }
+// a phone needs the colour picture only: the bump, shade and gloss maps are
+// dropped (the game sets its own finish) — most of a file's weight
+if (process.env.STRIP_MAPS) {
+  for (const m of root.listMaterials()) {
+    // (a glow drawn by its picture: without the picture, no glow — a full
+    // white glow factor left behind would light the whole plane white)
+    if (m.getEmissiveTexture()) m.setEmissiveFactor([0, 0, 0]);
+    for (const k of ['setNormalTexture', 'setOcclusionTexture', 'setMetallicRoughnessTexture', 'setEmissiveTexture']) m[k](null);
+  }
+  for (const m of root.listMeshes()) for (const p of m.listPrimitives()) if (p.getAttribute('TANGENT')) p.setAttribute('TANGENT', null);
+  await doc.transform(prune());
+}
 const before = tris();
+// (a mesh stored without an index, every triangle its own three points, is
+// given one first: weld and simplify work only on indexed meshes)
+for (const m of root.listMeshes()) for (const p of m.listPrimitives()) {
+  if (p.getIndices()) continue;
+  const n = p.getAttribute('POSITION').getCount();
+  p.setIndices(doc.createAccessor().setType('SCALAR').setArray(new Uint32Array(n).map((_, i) => i)).setBuffer(root.listBuffers()[0]));
+}
 await doc.transform(prune(), dedup(), weld());
 const ratio = Math.min(1, Number(budget) / tris());
 // (a model of many loose pieces sharing a few colours: one mesh per colour)
@@ -157,7 +188,23 @@ if (REWELD && ratio < 1) {
   await doc.transform(weld());
 }
 if (ratio < 1) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: Math.min(1, Number(budget) / tris()), error: Number(errArg), lockBorder: false }));
-if (REWELD) await doc.transform(normals({ overwrite: false }));
+// smooth normals made on the welded mesh, in place (the library's normals()
+// splits every triangle apart first, tripling the points): each point's
+// normal the area-weighted sum of its triangles'
+if (REWELD) for (const m of root.listMeshes()) for (const p of m.listPrimitives()) {
+  if (p.getAttribute('NORMAL')) continue;
+  const pos = p.getAttribute('POSITION'), I = p.getIndices().getArray(), n = pos.getCount();
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), v = [0, 0, 0];
+  for (let i = 0; i < n; i++) { pos.getElement(i, v); P[i * 3] = v[0]; P[i * 3 + 1] = v[1]; P[i * 3 + 2] = v[2]; }
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], wx = P[c] - P[a], wy = P[c + 1] - P[a + 1], wz = P[c + 2] - P[a + 2];
+    const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    for (const k of [a, b, c]) { N[k] += nx; N[k + 1] += ny; N[k + 2] += nz; }
+  }
+  for (let i = 0; i < n * 3; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1; N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; }
+  p.setAttribute('NORMAL', doc.createAccessor().setType('VEC3').setArray(N).setBuffer(root.listBuffers()[0]));
+}
 // still over budget (a model of many small loose pieces will not fold up):
 // for the far copy, the coarse way — points that are near become one
 if (farArg === 'far' && tris() > Number(budget)) {
@@ -173,7 +220,7 @@ if (farArg === 'far' && tris() > Number(budget)) {
   await doc.transform(prune());
 }
 await doc.transform(
-  textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [512, 512], quality: 82 }),
+  textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [Number(process.env.TEX || 512), Number(process.env.TEX || 512)], quality: 80 }),
   prune(), dedup(), reorder({ encoder: MeshoptEncoder }), quantize(),
 );
 doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
