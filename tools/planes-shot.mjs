@@ -19,7 +19,9 @@ page.on('pageerror', (e) => errors.push(e.message));
 await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'load' });
 await page.waitForSelector('#btn-go:not([disabled])', { timeout: 60000 });
 await page.addStyleTag({ content: '.screen, #corner { display: none !important }' });
-for (const id of (process.env.ONLY || 'sparrow,mustang,gull,ouragan,hornet,mystere,shahak,smystere,skyhawk,nesher,viper,bulldog,sufa,lavi,phantom').split(',')) {
+// the real planes' models in first (models.js)
+await page.evaluate(() => window.__sky.models);
+for (const id of (process.env.ONLY || 'sparrow,mustang,gull,ouragan,hornet,mystere,shahak,smystere,skyhawk,nesher,viper,bulldog,sufa,lavi,phantom,b2').split(',')) {
   for (const [view, cam] of [['front', [-7, 2.5, -9]], ['side', [11, 1.5, 1.5]], ['top', [2, 13, 3]]]) {
     await page.evaluate(([id, cam, paint, neon]) => {
       const S = window.__sky;

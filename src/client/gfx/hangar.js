@@ -79,6 +79,14 @@ const ribTexture = () => {
  */
 function addGear(plane) {
   plane.updateMatrixWorld(true);
+  // a model has its own gear: put it down, and stand on it
+  const own = plane.userData.ownGear;
+  if (own?.length) {
+    for (const p of own) p.visible = true;
+    plane.updateMatrixWorld(true);
+    plane.userData.gear = true;
+    return -new Box3().setFromObject(plane).min.y;
+  }
   const box = new Box3().setFromObject(plane);
   const len = box.max.z - box.min.z, span = box.max.x - box.min.x;
   const foot = box.min.y - 0.45; // clear of whatever hangs under the wings
@@ -277,6 +285,12 @@ export class Hangar {
    * missiles and guns are fitted on it there and then: they grow onto the
    * pylons with a flash.
    */
+  /** Let go of the plane on the table at once (its model has just arrived: the next show builds it anew). */
+  forget() {
+    if (this.plane) this.holder.remove(this.plane);
+    this.plane = null; this.kind = '';
+  }
+
   show(kind, paint = 'stock', load = {}) {
     if (this.arm || this.armOut) this.hideArm();
     const lk = `${load.missile || ''}/${load.gun || ''}/${load.neon ? 'n' : ''}`;

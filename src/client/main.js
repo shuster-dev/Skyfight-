@@ -8,6 +8,7 @@ import { Post } from './gfx/post.js';
 import { buildPlane, buildBomber, animatePlane, lodPlane } from './gfx/planes.js';
 import { Fx } from './gfx/fx.js';
 import { Hangar } from './gfx/hangar.js';
+import { loadModels, CREDITS } from './gfx/models.js';
 import { Voice } from './voice.js';
 import { ARMS, GUNS, GUN_ORDER, MISSILES, MISSILE_ORDER, PAINTS, PAINT_ORDER, PLANES, PLANE_ORDER, GIFT_PLANES, UPGRADES, UPGRADE_ORDER, TIER_MAX, nextTier, statsOf, tiersOf, levelProgress, planeOpen, planeOwned, cleanCallsign, displayName, rudeName } from '../shared/planes.js';
 import { ARENA, BRIDGE, HEAL, HEALS, groundAt, underBridge } from '../shared/arena.js';
@@ -66,12 +67,14 @@ function buzz(p) { try { if (localStorage.getItem('sky.buzz') !== '0') navigator
 S.hangarShows = () => hangar.armKey;
 S.hangar = hangar;
 S.renderHangar = () => renderHangar();
+// the real planes' models, loading from the start; one on the table when it lands is swapped for it
+S.models = loadModels((kind) => { if (hangar.kind === kind) hangar.forget(), renderHangar(); });
 // how many weapons stand on the pad (for the tests: none, out of the market)
 S.hangarArms = () => hangar.scene.children.filter((c) => c.children[0]?.userData?.model).length;
 S.note = (t, c) => toast(t, c);
 S.reward = (m) => onReward(m); // the screenshot tools play a run of kills through it
 S.voice = voice;
-S.world = world; S.camera = camera; S.buildPlane = buildPlane; S.buildBomber = buildBomber; S.scene = scene; S.renderer = renderer; S.fx = fx;
+S.world = world; S.camera = camera; S.buildPlane = buildPlane; S.buildBomber = buildBomber; S.scene = scene; S.renderer = renderer; S.fx = fx; S.lodPlane = lodPlane;
 S.look = controls.look;
 
 // ---- the camera's rig, and the showcase behind the menus ------------------
@@ -274,6 +277,8 @@ function openSettings() {
   show('#btn-logout', !S.account.guest);
   show('#sheet-settings');
 }
+// who made the real planes' models (their licence asks for it)
+$('#set-credits').innerHTML = `<b>מודלים תלת־ממדיים</b>${CREDITS.map((c) => `<div>${esc(c.plane)}: <a href="${c.url}" target="_blank" rel="noopener">${esc(c.title)}</a> מאת ${esc(c.author)} · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · הוקטן לטלפון</div>`).join('')}<div>תמונות השמיים: Poly Haven (CC0)</div>`;
 $('#btn-settings').addEventListener('click', openSettings);
 $('#btn-settings2').addEventListener('click', openSettings);
 $('#btn-settings-close').addEventListener('click', () => show('#sheet-settings', false));
@@ -1338,11 +1343,10 @@ function air(dt, time) {
       // a roof sits a metre above it)
       if (me.crashed) S.room?.send('crash');
     }
-    sound.engine(true, b.speed, b.boosting, MathUtils.clamp((Math.abs(S.turn) * S.speedK - 0.35) * 1.6, 0, 1));
-    // the burner lighting, the brakes going out: each heard once, as it happens
-    if (b.boosting && !S.wasBoost) sound.burner();
+    sound.engine(true, b.speed, b.boosting);
+    // the brakes going out: heard once, as it happens
     if (b.braking && !S.wasBrake) sound.brake();
-    S.wasBoost = b.boosting; S.wasBrake = b.braking;
+    S.wasBrake = b.braking;
     chase(b, dt, input);
   } else if (me) {
     // down: first the one who did it — the camera rides beside them for a
