@@ -319,6 +319,7 @@ if (TESTING) {
   gameServer.define('arena_gift_test', ArenaRoom, { store, noBots: true, boss: false });
   gameServer.define('arena_pad_test', ArenaRoom, { store, noBots: true, boss: false, startHp: 0.4 });
   gameServer.define('arena_boss_test', ArenaRoom, { store, noBots: true, bossFirst: 300, bossHp: 60 });
+  gameServer.define('arena_round_test', ArenaRoom, { store, boss: false, round: 8, roundPause: 2 });
 }
 await gameServer.listen(PORT);
 console.log(`[skyfight] listening on :${PORT} (db=${process.env.DB_DRIVER || 'memory'})`);

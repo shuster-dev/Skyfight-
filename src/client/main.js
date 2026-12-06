@@ -90,6 +90,7 @@ onModel((kind) => {
 S.hangarArms = () => hangar.scene.children.filter((c) => c.children[0]?.userData?.model).length;
 S.note = (t, c) => toast(t, c);
 S.reward = (m) => onReward(m); // the screenshot tools play a run of kills through it
+S.podium = (m) => showPodium(m); // and a round's end
 S.voice = voice;
 S.world = world; S.camera = camera; S.buildPlane = buildPlane; S.buildBomber = buildBomber; S.scene = scene; S.renderer = renderer; S.fx = fx; S.lodPlane = lodPlane;
 S.look = controls.look;
@@ -928,6 +929,7 @@ function hook(room) {
     voice.start(m.key).then(() => voice.micDenied && voice.sends && toast('אין גישה למיקרופון — אפשר רק לשמוע', 'bad'));
     S.teams = m.mode === 'teams'; S.myTeam = m.team || ''; S.roomId = m.room || room.roomId;
     paintTeams(m.score);
+    roundClock(m.round);
     (m.pads || []).forEach((t, i) => pads.spend(i, t));
     S.pilot = m.pilot;
     sound.setPlane(S.pilot.plane);
@@ -962,6 +964,10 @@ function hook(room) {
   room.onMessage('fix', (m) => { if (S.me?.body) Object.assign(S.me.body, m), (S.me.body.q = QQ.euler(m.yaw, m.pitch, 0)); });
   room.onMessage('s', onSnapshot);
   room.onMessage('score', (sc) => paintTeams(sc));
+  // rounds: the clock, the podium at the end, a prize for the top three
+  room.onMessage('round', (m) => { roundClock(m); show('#podium', false); });
+  room.onMessage('roundEnd', showPodium);
+  room.onMessage('prize', (m) => { S.pilot = m.pilot; sound.coin(); toast(`מקום ${m.place} בסיבוב · +${fmt(m.gold)} זהב`, 'lvl'); });
   room.onMessage('royal', (m) => {
     $('#royal')?.remove();
     const el = document.createElement('div');
@@ -1230,7 +1236,8 @@ function onReward(m) {
 async function leaveSky(why) {
   if (S.mode !== 'air') return;
   S.leaving = true;
-  show('#players', false); show('#pinvite', false);
+  show('#players', false); show('#pinvite', false); show('#podium', false);
+  S.pauseUntil = 0;
   if (TUT.on) TUT.on = false, tutPaint();
   voice.stop();
   // nothing more goes out on a socket that is closing; the room is told we
@@ -1656,6 +1663,7 @@ function hud(dt, now) {
   voice.update(me?.alive ? me.mesh.position : null, S.others, S.roster, camera.getWorldDirection(voiceFwd));
   tags();
   compass();
+  paintRound(now);
   if (me?.body) {
     const b = me.body;
     show('#edge', Math.hypot(b.x, b.z) > ARENA.radius - 30 && me.alive);
@@ -2031,6 +2039,40 @@ function onParty(m) {
 }
 
 /** The team score at the top, blue against red. */
+// ---- rounds ----------------------------------------------------------------
+
+/** The round's clock from the room's word: so many seconds left, or a pause. */
+function roundClock(r) {
+  if (!r) return;
+  const now = performance.now();
+  S.roundEndsAt = r.pause ? 0 : now + r.left * 1000;
+  S.pauseUntil = r.pause ? now + r.pause * 1000 : 0;
+}
+/** Per frame: the clock under the compass (red in the last half minute), the podium's countdown. */
+function paintRound(now) {
+  const el = $('#roundclock');
+  let txt, hot = false, pause = false;
+  if (S.pauseUntil) { pause = true; txt = 'הפסקה'; $('#pd-next').textContent = `סיבוב חדש בעוד ${Math.max(0, Math.ceil((S.pauseUntil - now) / 1000))}…`; }
+  else {
+    const left = Math.max(0, Math.ceil(((S.roundEndsAt || now) - now) / 1000));
+    txt = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    hot = left <= 30;
+  }
+  if (el.textContent !== txt) el.textContent = txt;
+  el.classList.toggle('hot', hot); el.classList.toggle('pause', pause);
+}
+/** The round is over: the top three on the podium (the winner in the middle, raised). */
+function showPodium(m) {
+  S.roundEndsAt = 0; S.pauseUntil = performance.now() + (m.pause || 10) * 1000;
+  const team = (t) => (t === 'b' ? 'כחול' : 'אדום');
+  $('#pd-title').textContent = S.teams ? (m.winner ? `${team(m.winner)} ניצח!` : 'תיקו!') : (m.top[0]?.key === S.myKey ? 'ניצחת בסיבוב!' : 'סוף הסיבוב');
+  // left to right: second, first, third
+  const step = (p, i) => !p ? '' : `<div class="st p${i + 1} ${p.key === S.myKey ? 'me' : ''}"><b>${esc(p.name)}</b><small>${p.kills} הפלות · ${esc(PLANES[p.plane]?.he || '')}</small><div class="blk">${i + 1}</div></div>`;
+  $('#pd-steps').innerHTML = [step(m.top[1], 1), step(m.top[0], 0), step(m.top[2], 2)].join('');
+  show('#podium');
+  sound.level();
+}
+
 function paintTeams(sc) {
   show('#teamscore', !!S.teams);
   if (!S.teams || !sc) return;

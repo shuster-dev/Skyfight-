@@ -54,41 +54,43 @@ async function run(label, viewport, mobile) {
   ok('a newcomer is told what to do here', await page.isVisible('#h-hint'));
   ok('no pictures and no emoji in the hangar', await page.evaluate(() => !/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(document.querySelector('#screen-hangar').innerText)));
   ok('seven paints to choose from, the stock one worn', (await page.$$('#hp-paints .sw')).length === 7 && await page.evaluate(() => document.querySelector('#hp-paints .sw.on')?.dataset.paint === 'stock'));
-  await page.click('#hp-paints [data-paint="fox"]');
+  // (clicks go straight to the element: a real click waits on the page, which
+  // under the test's software renderer is busy drawing, past the timeout)
+  await page.$eval('#hp-paints [data-paint="fox"]', (el) => el.click());
   ok('trying a paint on shows its price', /שועל/.test(await page.textContent('#hp-paint-act')) && await page.evaluate(() => document.querySelector('#hp-paint-act').disabled));
-  await page.click('#hp-paints [data-paint="stock"]');
+  await page.$eval('#hp-paints [data-paint="stock"]', (el) => el.click());
   ok('two skies to choose: everyone for themselves, or teams', (await page.$$('.h-mode button')).length === 2);
   await page.$eval('#hp-strip [data-plane="mustang"]', (b) => b.click());
   await wait(800);
   await snap('2b-next');
   ok('a card puts its plane on the table: this one opens at level 2, and says so', (await page.textContent('#hp-name')) === 'מוסטנג' && /רמה 2/.test(await page.textContent('#hp-act')) && /רמה 2/.test(await page.textContent('#hp-strip .hp-card.on')));
   await page.$eval('#hp-strip [data-plane="sparrow"]', (b) => b.click());
-  await page.click('[data-tab="ups"]');
+  await page.$eval('[data-tab="ups"]', (el) => el.click());
   await wait(400);
   await snap('3-upgrades');
   ok('three upgrades for the plane on the table: engine, weapons, armour', (await page.$$('#tab-ups .ucard')).length === 3 && (await page.$$('#tab-ups .bar')).length === 5 && /מנוע/.test(await page.textContent('#tab-ups')) && /נשק/.test(await page.textContent('#tab-ups')) && /שריון/.test(await page.textContent('#tab-ups')));
-  await page.click('[data-tab="market"]');
+  await page.$eval('[data-tab="market"]', (el) => el.click());
   ok('the market: a card like the planes\', the free missile fitted', /שפריר/.test(await page.textContent('#hm-name')) && /מותקן/.test(await page.textContent('#hm-act')) && /טווח נעילה/.test(await page.textContent('#hm-specs')));
-  await page.click('#hm-next');
+  await page.$eval('#hm-next', (el) => el.click());
   ok('the next missile: big on the pad, compared with the one fitted', /פיתון 3/.test(await page.textContent('#hm-name')) && /←/.test(await page.textContent('#hm-specs')) && await page.evaluate(() => window.__sky.hangarShows?.() === 'missiles/m2'));
-  await page.click('[data-shelf="guns"]');
+  await page.$eval('[data-shelf="guns"]', (el) => el.click());
   ok('and the guns, the same way', /נגב/.test(await page.textContent('#hm-name')) && /250/.test(await page.textContent('#hm-specs')));
   // flicking fast, then out: nothing of the market is left on the pad
-  for (let i = 0; i < 3; i++) await page.click('#hm-next');
+  for (let i = 0; i < 3; i++) await page.$eval('#hm-next', (el) => el.click());
   await snap('3c-market');
-  await page.click('[data-tab="planes"]');
+  await page.$eval('[data-tab="planes"]', (el) => el.click());
   await wait(1500);
   ok('back on the planes, no weapon left standing on the pad', await page.evaluate(() => window.__sky.hangarArms()) === 0);
   ok('by the launch button: a green dot and how many people are on (at least you; bots not counted)', await page.waitForFunction(() => /online players: [1-9]/.test(document.querySelector('#h-online').textContent), null, { timeout: 10000 }).then(() => true, () => false));
   ok('a name, and nothing else: the pilot has a code of their own at once', await page.evaluate(() => !!window.__sky.pilot.tag));
   ok('a username and a password are only a backup, offered in the settings, not asked', await page.evaluate(() => { const b = document.querySelector('#btn-save'); return !!b && !b.classList.contains('hidden') && !!b.closest('#sheet-settings'); }));
-  await page.click('[data-tab="friends"]');
+  await page.$eval('[data-tab="friends"]', (el) => el.click());
   ok('the friends page: your code, and a link to the game to share', await page.waitForFunction(() => /#\d+/.test(document.querySelector('#f-me')?.textContent || '') && !document.querySelector('#f-share').classList.contains('hidden'), null, { timeout: 10000 }).then(() => true, () => false));
   await snap('3d-friends');
   CODES[label] = await page.evaluate(() => window.__sky.myCode);
   if (label !== 'phone' && CODES.phone) ok('came in by a friend\'s link: already friends', await page.waitForFunction((c) => [...document.querySelectorAll('#f-list b')].some((b) => b.textContent === c), CODES.phone, { timeout: 10000 }).then(() => true, () => false));
-  await page.click('[data-tab="planes"]');
-  await page.click('#btn-launch');
+  await page.$eval('[data-tab="planes"]', (el) => el.click());
+  await page.$eval('#btn-launch', (el) => el.click());
   await page.waitForFunction(() => window.__sky?.me?.alive === true, null, { timeout: 20000 });
   ok('in the air', true);
   ok('bots fill the sky', await page.waitForFunction(() => window.__sky.others.size >= 5, null, { timeout: 10000 }).then(() => true, () => false));
@@ -128,7 +130,7 @@ async function run(label, viewport, mobile) {
   await page.$eval('#tut-skip', (b) => b.click());
   ok('and it can be skipped', await page.evaluate(() => document.querySelector('#tut').classList.contains('hidden')));
   // the list of who is in this sky: you, and the bots, with no buttons on bots
-  await page.click('#players-btn');
+  await page.$eval('#players-btn', (el) => el.click());
   ok('a button opens who is in the sky: people and bots', await page.waitForFunction(() => document.querySelectorAll('#pl-list .pl-row').length >= 5 && /בוטים/.test(document.querySelector('#pl-count').textContent), null, { timeout: 8000 }).then(() => true, () => false));
   ok('no friend or party buttons on bots', await page.evaluate(() => [...document.querySelectorAll('#pl-list .pl-row')].filter((r) => r.querySelector('.bot')).every((r) => !r.querySelector('button'))));
   await snap('5c-players');
@@ -183,7 +185,7 @@ async function run(label, viewport, mobile) {
   await page.evaluate(() => window.__sky.world.setSky('day'));
   ok('the board in the air is short: the top three and you', [3, 4].includes((await page.$$('#score .r')).length));
   // back to the hangar
-  await page.click('#menu-btn');
+  await page.$eval('#menu-btn', (el) => el.click());
   await page.waitForSelector('#screen-hangar:not(.hidden)');
   ok('back in the hangar', true);
   // come back another day: the same pilot, the name fixed, straight in

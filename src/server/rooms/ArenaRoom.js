@@ -15,8 +15,9 @@ import { Bomber } from '../boss.js';
 import { normalize, payKill, view } from '../pilot.js';
 import { GUNS, GUN_ORDER, MISSILES, MISSILE_ORDER, PAINT_ORDER, PLANES, PLANE_ORDER, UPGRADE_ORDER, aimHelp, displayName, levelOf, statsOf, tiersOf, killReward } from '../../shared/planes.js';
 import { ARENA, hitsSolid, spawnPoint, surfaceAt, HEAL, HEALS, healAt } from '../../shared/arena.js';
+import { pickSpawn } from '../../shared/spawn.js';
 import { Q, fly, forward, newBody } from '../../shared/flight.js';
-import { ASSIST_SHARE, CREDIT_MS, FLARE, GUN, MISSILE, RAM, REPAIR, RESPAWN, ramDamage, aimDir, closestOn, DODGE, dodgeChance, gunTarget, missileHurt, offNose, pickTarget, segmentHit, steerMissile } from '../../shared/combat.js';
+import { ASSIST_SHARE, CREDIT_MS, FLARE, GUN, MISSILE, RAM, REPAIR, RESPAWN, ROUND, ramDamage, aimDir, closestOn, DODGE, dodgeChance, gunTarget, missileHurt, offNose, pickTarget, segmentHit, steerMissile } from '../../shared/combat.js';
 
 /** Every arena open on this server: the admin reaches a pilot in any of them. */
 export const ROOMS = new Set();
@@ -83,6 +84,10 @@ export class ArenaRoom extends Room {
     // 'teams': blue against red, no friendly fire; otherwise everyone for themselves
     this.teams = opts.mode === 'teams';
     this.score = { b: 0, r: 0 };
+    // rounds: so long, then a podium and a pause (the tests' rooms set their own)
+    this.roundLen = (opts.round ?? ROUND.length) * 1000;
+    this.roundPause = (opts.roundPause ?? ROUND.pause) * 1000;
+    this.roundEnds = 0; this.pauseUntil = 0;
     this.setMetadata({ mode: this.teams ? 'teams' : 'ffa' });
     // the bomber event (server/boss.js); the tests' rooms turn it off or hurry it
     this.bomber = new Bomber(this, opts.boss === false ? { first: Infinity } : opts.bossFirst ? { first: opts.bossFirst, stays: opts.bossStays, hp: opts.bossHp, hpPerPilot: opts.bossHp ? 0 : undefined } : {});
@@ -170,7 +175,7 @@ export class ArenaRoom extends Room {
     const p = this.planes.get(this.bySession.get(client.sessionId));
     if (!p || p.greeted) return;
     p.greeted = true;
-    client.send('welcome', { key: p.key, stats: p.stats, roster: this.roster(), pilot: view(p.pilot), mode: this.teams ? 'teams' : 'ffa', team: p.team, score: this.score, room: this.roomId, pads: this.healReady.map((t) => Math.max(0, Math.ceil((t - Date.now()) / 1000))) });
+    client.send('welcome', { key: p.key, stats: p.stats, roster: this.roster(), pilot: view(p.pilot), mode: this.teams ? 'teams' : 'ffa', team: p.team, score: this.score, round: this.roundInfo(), room: this.roomId, pads: this.healReady.map((t) => Math.max(0, Math.ceil((t - Date.now()) / 1000))) });
     this.spawn(p);
     // the king's helicopter takes off: everyone in the sky is told
     const banner = PLANES[p.pilot?.plane]?.banner;
@@ -260,15 +265,8 @@ export class ArenaRoom extends Room {
 
   /** Bring a plane in at the spawn point furthest from anyone who can shoot. */
   spawn(p) {
-    let best = null, bestD = -1;
-    for (let n = 0; n < 12; n++) {
-      const s = spawnPoint(n);
-      let d = Infinity;
-      for (const o of this.planes.values()) if (o !== p && o.alive) d = Math.min(d, Math.hypot(o.x - s.x, o.y - s.y, o.z - s.z));
-      // a little chance in it, so two pilots who die together are not reunited
-      d += Math.random() * 150;
-      if (d > bestD) { bestD = d; best = s; }
-    }
+    // safe from the enemies, near the fight, facing it; in teams on its own side
+    const best = pickSpawn(this.foes(p).filter((o) => o !== p && o.alive), this.teams ? p.team : '');
     Object.assign(p, newBody(best, p.stats));
     p.q = null;
     // (the tests' pad room sends planes up already hurt)
@@ -358,9 +356,62 @@ export class ArenaRoom extends Room {
     this.bomber.tick(dt, this.now);
     this.moveBullets(dt);
     this.moveMissiles(dt);
+    this.rounds();
     if (this.tickN % 60 === 0) this.fillBots();
     if (this.tickN % SNAP_EVERY === 0) this.snapshot();
     if (this.rosterDirty && this.tickN % 6 === 0) this.rosterDirty = false, this.broadcast('roster', this.roster());
+  }
+
+  // ---- rounds ----------------------------------------------------------------
+
+  /** The clock: a round starts with the first person in; at its end, the podium; after the pause, the next. */
+  rounds() {
+    if (![...this.planes.values()].some((p) => !p.bot)) { this.roundEnds = 0; this.pauseUntil = 0; return; }
+    if (!this.roundEnds) return this.startRound(false);
+    if (this.pauseUntil) { if (this.now >= this.pauseUntil) this.startRound(true); }
+    else if (this.now >= this.roundEnds) this.endRound();
+  }
+
+  roundInfo() {
+    return this.pauseUntil ? { left: 0, pause: Math.max(0, (this.pauseUntil - this.now) / 1000) }
+      : { left: this.roundEnds ? Math.max(0, (this.roundEnds - this.now) / 1000) : this.roundLen / 1000, pause: 0 };
+  }
+
+  /** A new round: every score back to nothing, everyone up again from a fresh spawn. */
+  startRound(fresh) {
+    this.pauseUntil = 0;
+    this.roundEnds = this.now + this.roundLen;
+    if (fresh) {
+      // (nothing from the last round still in the air)
+      this.bullets = []; this.missiles = [];
+      this.score = { b: 0, r: 0 };
+      this.broadcast('score', this.score);
+      for (const p of this.planes.values()) {
+        p.kills = 0; p.deaths = 0; p.streak = 0;
+        if (p.bot || p.greeted) this.spawn(p);
+      }
+      this.rosterDirty = true;
+    }
+    this.broadcast('round', this.roundInfo());
+  }
+
+  /** Time: the top three, by kills and then fewest deaths, on the podium; the people among them paid. */
+  endRound() {
+    this.pauseUntil = this.now + this.roundPause;
+    const ranked = [...this.planes.values()].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    const top = ranked.slice(0, 3);
+    top.forEach((p, i) => {
+      if (!p.pilot || p.kills < 1) return;
+      const gold = ROUND.prize[i];
+      p.pilot.gold += gold;
+      this.store.savePilot(p.pilot);
+      this.sendTo(p, 'prize', { place: i + 1, gold, pilot: view(p.pilot) });
+    });
+    const winner = !this.teams ? '' : this.score.b > this.score.r ? 'b' : this.score.r > this.score.b ? 'r' : '';
+    this.broadcast('roundEnd', {
+      top: top.map((p) => ({ key: p.key, name: p.name, plane: p.plane, kills: p.kills, deaths: p.deaths, bot: !!p.bot, team: p.team })),
+      winner, score: this.score, pause: this.roundPause / 1000,
+    });
   }
 
   guns(p, dt) {
@@ -611,7 +662,8 @@ export class ArenaRoom extends Room {
   // ---- hurting and going down --------------------------------------------
 
   hurt(p, by, dmg, how) {
-    if (!p.alive || this.now < p.shieldUntil) return;
+    // (between rounds no one is hurt: the podium is up)
+    if (!p.alive || this.now < p.shieldUntil || this.pauseUntil) return;
     const from = this.planes.get(by);
     if (this.teams && how !== 'collision' && from && from.team === p.team) return;
     // a party flies together: no harm from one to another

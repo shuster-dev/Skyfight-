@@ -2,7 +2,8 @@
 // and the hangar's prices. `npm run qa`
 import { GUNS, MISSILES, GUN_ORDER, MISSILE_ORDER, PLANES, PLANE_ORDER, UPGRADES, TIER_COST, TIER_LEVEL, statsOf, xpAt, xpStep, levelOf, levelProgress, killReward, cleanCallsign, nextTier, MAX_LEVEL, rudeName, PACE, aimHelp } from '../src/shared/planes.js';
 import { VOICE, voiceGain } from '../src/shared/voice.js';
-import { AIRFIELD, ARENA, BRIDGE, BUILDINGS, PLACES, PORT, STRUCTURES, HEAL, HEALS, desertAt, groundAt, healAt, hitsSolid, inBay, spawnPoint, surfaceAt, terrainAt, underBridge } from '../src/shared/arena.js';
+import { ACTION, AIRFIELD, ARENA, BRIDGE, BUILDINGS, PLACES, PORT, SPAWNS, STRUCTURES, HEAL, HEALS, desertAt, groundAt, healAt, hitsSolid, inBay, spawnPoint, surfaceAt, terrainAt, underBridge } from '../src/shared/arena.js';
+import { pickSpawn, SPAWN } from '../src/shared/spawn.js';
 import { fly, flyQ, forward, newBody, newBodyQ, plausibleMove, BOOST, BRAKE, Q } from '../src/shared/flight.js';
 import { GUN, MISSILE, RAM, aimDir, blastDamage, closestOn, missileHurt, DODGE, dodgeChance, gunTarget, leadPoint, offNose, pickTarget, ramDamage, segmentHit, steerMissile } from '../src/shared/combat.js';
 import { buyArm, buyPaint, choosePaint, equipArm, newPilot, normalize, buyPlane, buyUpgrade, choosePlane, payKill, redeemGift, setNeon, view } from '../src/server/pilot.js';
@@ -314,6 +315,28 @@ ok('each on open ground: nothing to fly into over it', HEALS.every((p) => [6, 15
 ok('low over a pad is on it', healAt(HEALS[1].x + 5, HEALS[1].y + 20, HEALS[1].z) === 1);
 ok('high over it is not', healAt(HEALS[1].x, HEALS[1].y + HEAL.h + 5, HEALS[1].z) === -1);
 ok('beside it is not', healAt(HEALS[1].x + HEAL.r + 2, HEALS[1].y + 10, HEALS[1].z) === -1);
+
+ok('one pad in the middle of the fight, the rest round it: one within 1.3 km of every spawn point (those far out over the sea too)', HEALS.some((p) => Math.hypot(p.x - ACTION.x, p.z - ACTION.z) < 350) && SPAWNS.every((s) => HEALS.some((p) => Math.hypot(p.x - s.x, p.z - s.z) < 1300)) && HEALS.every((p) => Math.hypot(p.x - ACTION.x, p.z - ACTION.z) < 1100));
+ok('the pads are spread: no two closer than 350 m', HEALS.every((a, i) => HEALS.every((b, j) => i === j || Math.hypot(a.x - b.x, a.z - b.z) > 350)));
+
+console.log('\ncoming back into the sky');
+{
+  ok('spawn points all in the air, clear of the ground, inside the sky', SPAWNS.every((s) => s.y > surfaceAt(s.x, s.z) + 100 && Math.hypot(s.x, s.z) < ARENA.radius - 250));
+  ok('both sides have their own', SPAWNS.filter((s) => s.side === 'b').length >= 8 && SPAWNS.filter((s) => s.side === 'r').length >= 8);
+  const foe = { x: ACTION.x, y: 250, z: ACTION.z, yaw: 0, pitch: 0 };
+  const picks = Array.from({ length: 40 }, () => pickSpawn([foe]));
+  const dist = (s, e) => Math.hypot(s.x - e.x, s.y - e.y, s.z - e.z);
+  ok('never on top of an enemy', picks.every((s) => dist(s, foe) > SPAWN.safe), picks.map((s) => Math.round(dist(s, foe))));
+  ok('but near the fight: under 1.4 km from the nearest', picks.every((s) => dist(s, foe) < 1400));
+  ok('facing it', picks.every((s) => { const f = forward(s.yaw, 0), dx = foe.x - s.x, dz = foe.z - s.z; return (f.x * dx + f.z * dz) / Math.hypot(dx, dz) > 0.95; }));
+  // an enemy pointing its nose at the obvious spot sends you elsewhere
+  const near = SPAWNS.reduce((a, s) => (Math.abs(dist(s, foe) - SPAWN.ideal) < Math.abs(dist(a, foe) - SPAWN.ideal) ? s : a));
+  const hunter = { x: near.x + (foe.x - near.x) * 0.3, y: near.y, z: near.z + (foe.z - near.z) * 0.3, yaw: Math.atan2(-(near.x - foe.x), -(near.z - foe.z)), pitch: 0 };
+  const dodged = Array.from({ length: 20 }, () => pickSpawn([foe, hunter]));
+  ok('not in front of an enemy\'s guns', dodged.every((s) => { const f = forward(hunter.yaw, 0), dx = s.x - hunter.x, dy = s.y - hunter.y, dz = s.z - hunter.z, r = Math.hypot(dx, dy, dz); return r > SPAWN.aimed || (f.x * dx + f.y * dy + f.z * dz) / r < SPAWN.aimedCos; }));
+  ok('in teams, on your own side', Array.from({ length: 20 }, () => pickSpawn([foe], 'b')).every((s) => s.z < ACTION.z) && Array.from({ length: 20 }, () => pickSpawn([foe], 'r')).every((s) => s.z > ACTION.z));
+  ok('alone in the sky, still somewhere sensible', [pickSpawn([])].every((s) => SPAWNS.some((p) => p.x === s.x && p.z === s.z)));
+}
 
 console.log('\nflying');
 {
