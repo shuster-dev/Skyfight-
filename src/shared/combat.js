@@ -83,6 +83,11 @@ export const ramDamage = (closing) => Math.max(RAM.min, Math.min(RAM.max, closin
 export const REPAIR = { after: 6, perSec: 8 };
 /** Seconds between going down and coming back, and of grace on arrival. */
 export const RESPAWN = { delay: 3, shield: 4 };
+/**
+ * A round: so long in seconds; then the top three on a podium (and paid, if
+ * they are people), a pause, and every score back to nothing.
+ */
+export const ROUND = { length: 300, pause: 10, prize: [200, 120, 60] };
 /** Damage counts toward a kill (or an assist) for this long. */
 export const CREDIT_MS = 15000;
 /** Share of a victim's health dealt that earns an assist. */

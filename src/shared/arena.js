@@ -250,8 +250,16 @@ export function cityAt(x, z) {
 /** The streets, for the map painter: block size, street width, origin. */
 export const GRID = { block: BLOCK, street: STREET, x0: 0, z0: 0 };
 
-// where the repair pads stand (see HEALS): kept clear of buildings
-const PAD_SPOTS = [[433, 250], [139, 788], [69, -394], [520, -300], [430, -1545], [1150, 150]];
+/**
+ * Where the fighting is: over the bay and the bridge, between the city's
+ * two halves. Pads and spawns are laid out round it.
+ */
+export const ACTION = { x: 350, z: -100 };
+// where the repair pads stand (see HEALS), kept clear of buildings: one in
+// the middle of the city, fought over; a ring round it on flat ground (the
+// north shore, the valley to the north-east, Jerusalem's plateau, the valley
+// to the south-east, the airfield), so wherever the fight goes one is near
+const PAD_SPOTS = [[520, -300], [139, 788], [240, -1050], [680, -630], [1150, 150], [690, 420]];
 
 export const BUILDINGS = (() => {
   const r = rng(4242), out = [];
@@ -401,6 +409,25 @@ export function spawnPoint(n, count = 12) {
   // facing the middle: forward is (-sin yaw, -cos yaw), so yaw = atan2(x, z)
   return { x, y, z, yaw: Math.atan2(x, z), pitch: 0 };
 }
+
+/**
+ * Where a pilot may come back into the sky: two rings round the fighting,
+ * at height, wherever they fall (the server picks the one that suits: clear
+ * of enemies, not too far from the fight). `side` is 'b' north of the
+ * fighting, 'r' south of it: in teams each comes in on its own side.
+ */
+export const SPAWNS = (() => {
+  const out = [];
+  for (const [r, off] of [[750, 0], [1200, 0.5]]) for (let i = 0; i < 12; i++) {
+    const a = (i + off) / 12 * Math.PI * 2, x = ACTION.x + Math.cos(a) * r, z = ACTION.z + Math.sin(a) * r;
+    const y = Math.max(ARENA.spawnAlt + (i % 3) * 25, surfaceAt(x, z) + 140);
+    // (the two on the line between the sides are no one's: everyone-for-themselves only)
+    out.push({ x, y, z, side: z < ACTION.z - 50 ? 'b' : z > ACTION.z + 50 ? 'r' : '' });
+  }
+  return out;
+})();
+/** The yaw that points a plane at (x, z) toward (tx, tz). */
+export const yawTo = (x, z, tx, tz) => Math.atan2(x - tx, z - tz);
 
 /**
  * Repair pads: rings of light on open ground. Fly low through one (inside

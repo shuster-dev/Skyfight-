@@ -566,7 +566,29 @@
   .pc0 { color: #6aa8ff !important; } .pc1 { color: #c08bff !important; } .pc2 { color: #ffb259 !important; } .pc3 { color: #ff7ad9 !important; } .pc4 { color: #a6f06a !important; } .pc5 { color: #5ff0e0 !important; }
   .tagbox.pc0, .tagarrow.pc0 { color: #6aa8ff; } .tagbox.pc1 { color: #c08bff; } .tagbox.pc2 { color: #ffb259; } .tagbox.pc3 { color: #ff7ad9; } .tagbox.pc4 { color: #a6f06a; } .tagbox.pc5 { color: #5ff0e0; }
   .tagdot.pc0 { background: #6aa8ff; } .tagdot.pc1 { background: #c08bff; } .tagdot.pc2 { background: #ffb259; } .tagdot.pc3 { background: #ff7ad9; } .tagdot.pc4 { background: #a6f06a; } .tagdot.pc5 { background: #5ff0e0; }
-  #teamscore { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; padding: 4px 14px; background: rgba(8, 12, 18, 0.5); border-radius: 4px; font-size: 14px; font-weight: 800; letter-spacing: 1px; }
+  #roundbar { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 54px); left: 50%; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; pointer-events: none; }
+  /* upright the compass sits lower and wider: the clock under it, at the right, clear of the buttons */
+  @media (max-width: 700px) and (orientation: portrait) { #roundbar { top: calc(max(8px, env(safe-area-inset-top)) + 122px); left: auto; right: 12px; transform: none; } }
+  #roundclock { padding: 3px 12px; background: rgba(8, 12, 18, 0.5); border-radius: 4px; font-size: 14px; font-weight: 800; letter-spacing: 1px; color: #eef4ff; min-width: 52px; text-align: center; }
+  #roundclock.hot { color: #ff8a8a; animation: clockHot 1s ease-in-out infinite; }
+  #roundclock.pause { color: #ffd76a; }
+  @keyframes clockHot { 50% { background: rgba(255, 77, 94, 0.35); } }
+  /* the round's end: the top three on a podium, the winner in the middle, raised */
+  #podium { position: absolute; inset: 0; z-index: 14; display: grid; place-items: center; background: rgba(5, 10, 20, 0.55); pointer-events: none; }
+  #podium .card { text-align: center; padding: 18px 22px 16px; border-radius: 0; background: rgba(8, 15, 26, 0.88); border-top: 3px solid #f2c230;
+    clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); min-width: min(440px, 92vw); }
+  #podium h2 { margin: 0 0 14px; font-size: clamp(22px, 5vw, 30px); font-weight: 900; letter-spacing: 1px; }
+  #podium .steps { display: flex; justify-content: center; align-items: flex-end; gap: 8px; direction: ltr; }
+  #podium .st { width: 120px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  #podium .st b { font-size: 15px; max-width: 118px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
+  #podium .st small { font-size: 12px; color: var(--dim); }
+  #podium .st .blk { width: 100%; display: grid; place-items: center; font: 900 28px var(--font); color: #1d1405; }
+  #podium .p1 .blk { height: 78px; background: linear-gradient(180deg, #ffe08a, #e0a93a); }
+  #podium .p2 .blk { height: 56px; background: linear-gradient(180deg, #e8edf2, #a9b4be); }
+  #podium .p3 .blk { height: 40px; background: linear-gradient(180deg, #f0b98a, #b8743d); }
+  #podium .st.me b { color: var(--teal); }
+  #podium .next { margin-top: 12px; font-size: 13px; color: var(--dim); }
+  #teamscore { display: flex; gap: 8px; align-items: center; padding: 4px 14px; background: rgba(8, 12, 18, 0.5); border-radius: 4px; font-size: 14px; font-weight: 800; letter-spacing: 1px; }
   #teamscore .b { color: #6aa8ff; } #teamscore .r { color: #ff6a6a; } #teamscore .sep { opacity: 0.5; }
   #bossbar { position: absolute; top: max(40px, calc(env(safe-area-inset-top) + 32px)); left: 50%; transform: translateX(-50%); width: min(340px, 60vw); }
   #bossbar .bb-t { display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; letter-spacing: 2px; color: #ffd27a; text-shadow: 0 1px 3px #000; }
@@ -815,7 +837,8 @@
   <div id="compass-box"><canvas id="compass"></canvas></div>
   <div class="tr" id="score"></div>
   <div id="bossbar" class="hidden"><div class="bb-t"><span>מפציץ</span><span class="num" id="bb-left"></span></div><div class="bb-hp"><i id="bb-hp"></i></div></div>
-  <div id="teamscore" class="hidden"><span class="b"><span class="num" id="ts-b">0</span> כחול</span><span class="sep">:</span><span class="r">אדום <span class="num" id="ts-r">0</span></span></div>
+  <!-- under the compass: the round's clock (and in teams, the score) -->
+  <div id="roundbar"><div id="teamscore" class="hidden"><span class="b"><span class="num" id="ts-b">0</span> כחול</span><span class="sep">:</span><span class="r">אדום <span class="num" id="ts-r">0</span></span></div><div id="roundclock" class="num">5:00</div></div>
   <div id="feed"></div>
 
   <div id="edge" class="hidden">קצה הזירה — חוזרים פנימה</div>
@@ -863,6 +886,7 @@
   <div id="pinvite" class="hidden"><span id="pi-text"></span><button type="button" id="pi-yes">הצטרף</button><button type="button" id="pi-no">לא</button></div>
 </div>
 
+<div id="podium" class="hidden"><div class="card"><h2 id="pd-title">סוף הסיבוב</h2><div class="steps" id="pd-steps"></div><div class="next" id="pd-next"></div></div></div>
 <div id="death" class="screen hidden">
   <h2 id="death-title">הופלת</h2>
   <div class="by" id="death-by"></div>

@@ -34,7 +34,7 @@ async function pilot(token, room = 'arena') {
   const c = new Client(`ws://127.0.0.1:${PORT}`);
   const r = await c.joinOrCreate(room, { token });
   const s = { room: r, events: [], snap: null };
-  for (const type of ['welcome', 'spawn', 'fix', 'hit', 'hurt', 'down', 'reward', 'roster', 'fired', 'incoming', 'boom', 'pong', 'ram', 'flare', 'flared', 'score', 'bt', 'bossStart', 'bossDown', 'bossGone', 'friendIn', 'healed', 'pad', 'dodged', 'missed', 'royal', 'pinvite', 'party', 'rtc']) {
+  for (const type of ['round', 'roundEnd', 'prize', 'welcome', 'spawn', 'fix', 'hit', 'hurt', 'down', 'reward', 'roster', 'fired', 'incoming', 'boom', 'pong', 'ram', 'flare', 'flared', 'score', 'bt', 'bossStart', 'bossDown', 'bossGone', 'friendIn', 'healed', 'pad', 'dodged', 'missed', 'royal', 'pinvite', 'party', 'rtc']) {
     r.onMessage(type, (m) => { s.events.push({ type, m }); type === 'spawn' && (s.pose = { ...m }); type === 'welcome' && (s.key = m.key); });
   }
   r.onMessage('s', (m) => (s.snap = m));
@@ -510,6 +510,20 @@ try {
     const tm = await pilot(g2.token, 'arena_teams');
     ok('a teams sky with seven bots is four a side', await until(() => { const r = got(tm, 'roster').at(-1)?.m || []; return r.length === 8 && r.filter((x) => x.team === 'b').length === 4 && r.filter((x) => x.team === 'r').length === 4; }, 4000), (got(tm, 'roster').at(-1)?.m || []).map((x) => x.team + (x.bot ? '*' : '')));
     await tm.room.leave();
+  }
+
+  console.log('\nrounds');
+  {
+    // a short round (8 s, a 2 s pause): the clock, the podium, the reset
+    const rp = await pilot(back.token, 'arena_round_test');
+    await until(() => got(rp, 'welcome').length, 4000);
+    const w = got(rp, 'welcome')[0]?.m;
+    ok('the welcome says how long the round has left', w?.round && w.round.left > 0 && w.round.left <= 8, w?.round);
+    ok('at its end: the top three on a podium', await until(() => got(rp, 'roundEnd').length > 0, 15000) && got(rp, 'roundEnd')[0].m.top.length === 3, got(rp, 'roundEnd')[0]?.m);
+    const end = got(rp, 'roundEnd')[0].m;
+    ok('ranked by kills', end.top.every((p, i) => i === 0 || end.top[i - 1].kills >= p.kills));
+    ok('and after the pause, the next: every score back to nothing', await until(() => got(rp, 'round').some((e) => e.m.left > 7), 6000) && await until(() => (got(rp, 'roster').at(-1)?.m || []).every((r) => r.kills === 0 && r.deaths === 0), 3000), (got(rp, 'roster').at(-1)?.m || []).map((r) => r.kills));
+    await rp.room.leave();
   }
 
   console.log('\nthe bomber');
